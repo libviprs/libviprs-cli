@@ -301,14 +301,25 @@ fn references_json_says_where_the_lookup_found_the_file() {
         serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", stdout(&out)));
     assert_eq!(v["v"], 1, "{v}");
     let files = v["files"].as_array().expect("files");
-    assert_eq!(files.len(), 1, "{v}");
-    assert_eq!(files[0]["kind"], "image");
-    assert_eq!(files[0]["stored"], "C:\\art\\Logo.PNG");
+    // The image, and (since the core lists the fonts the style table names, libviprs#1744) the
+    // drawing's default font, which no directory was given for.
+    let images: Vec<&Value> = files.iter().filter(|f| f["kind"] == "image").collect();
+    assert_eq!(images.len(), 1, "{v}");
+    assert_eq!(images[0]["stored"], "C:\\art\\Logo.PNG");
     assert!(
-        files[0]["resolved"].as_str().unwrap().ends_with("logo.png"),
+        images[0]["resolved"]
+            .as_str()
+            .unwrap()
+            .ends_with("logo.png"),
         "{v}"
     );
-    assert_eq!(files[0]["error"], Value::Null);
+    assert_eq!(images[0]["error"], Value::Null);
+    assert!(
+        files
+            .iter()
+            .all(|f| f["kind"] == "image" || (f["kind"] == "font" && f["resolved"].is_null())),
+        "{v}"
+    );
     assert!(!pdf.exists());
 }
 

@@ -118,7 +118,7 @@ ctrlc = "3"
 # Pinned by rev; never from a registry. The core's own
 # default features are off here, so `dwg-acadrust` above is what turns the
 # default reader on, the way `pdfium` does for PDFium.
-libviprs = { git = "https://github.com/libviprs/libviprs", rev = "54788cf554db57524befb247be0fe6aade959e01", default-features = false }
+libviprs = { git = "https://github.com/libviprs/libviprs", rev = "a79412a03a511ea2d16d6c6e3ce6a57198d6e957", default-features = false }
 # PVec's facade and capability registry, for `viprs pyramid --storage pvec`, `viprs pmtiles
 # to-pvec` and `viprs pvec rasters` (libviprs-cli#130). The revision is the one the core pins
 # (`pvec-facade` in libviprs's own Cargo.toml), so both name one `PvecWriter`; moving it means
