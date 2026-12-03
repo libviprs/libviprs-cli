@@ -90,13 +90,15 @@ fn drawing(
         let stream = BackgroundFillStream {
             hatches: hatches.to_vec(),
         };
-        w.components(stream.into_stream(&registry).unwrap()).unwrap();
+        w.components(stream.into_stream(&registry).unwrap())
+            .unwrap();
     }
     if let Some(links) = links {
         let stream = EntityLinkStream {
             links: links.to_vec(),
         };
-        w.components(stream.into_stream(&registry).unwrap()).unwrap();
+        w.components(stream.into_stream(&registry).unwrap())
+            .unwrap();
     }
     if let Some(payload) = raw_links {
         let version = registry.get(EntityLinkStream::CAPABILITY).unwrap().version;
@@ -178,7 +180,12 @@ fn info_still_names_both_streams_in_the_stream_table() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|x| (x["capability"].as_u64().unwrap(), x["name"].as_str().unwrap()))
+        .map(|x| {
+            (
+                x["capability"].as_u64().unwrap(),
+                x["name"].as_str().unwrap(),
+            )
+        })
         .collect();
     assert!(names.contains(&(27, "background_fill")), "{names:?}");
     assert!(names.contains(&(28, "entity_link")), "{names:?}");
@@ -204,7 +211,10 @@ fn validate_reports_a_link_stream_that_does_not_decode_and_the_file_still_confor
     payload.extend((uri.len() as u16).to_le_bytes());
     payload.extend(uri);
     payload.extend(0u16.to_le_bytes());
-    assert!(EntityLinkStream::decode(&payload).is_err(), "the payload must not decode");
+    assert!(
+        EntityLinkStream::decode(&payload).is_err(),
+        "the payload must not decode"
+    );
 
     let dir = scratch("validate-bad");
     let f = drawing(&dir, "bad.pvec", None, None, Some(payload));
@@ -216,7 +226,10 @@ fn validate_reports_a_link_stream_that_does_not_decode_and_the_file_still_confor
     assert_eq!(undecoded[0]["capability"], 28);
     assert_eq!(undecoded[0]["name"], "entity_link");
     let text = stdout(&run(&["pvec", "validate", s(&f)]));
-    assert!(text.contains("stream 28 (entity_link) does not decode"), "{text}");
+    assert!(
+        text.contains("stream 28 (entity_link) does not decode"),
+        "{text}"
+    );
 }
 
 #[test]
