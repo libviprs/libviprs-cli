@@ -175,6 +175,7 @@ The pin is its own commit (the first of CV2.1), gated on its own, so a regressio
 | Layer and text streams decoded | `pvec info` (layer names, text count), `pvec text`, `pvec validate` | covered (CV1.1, CV1.2, CV1.3) |
 | Line style, hatch and provenance streams decoded | `pvec validate` decodes them, no test writes one | partial |
 | Paint order, stroke and fill paint, clip, semantic class streams | `pvec info` lists them by name; nothing decodes them | partial |
+| Background fill (27) and entity link (28) streams | `pvec info` (count and link list), `pvec validate` (decoded) | covered (libviprs-cli#172) |
 | `PvecReader::{calibration, georeference, effective_scale}` | `pvec info` (scale with its provenance, the georeference object) | covered (CV1.1) |
 | PVec's validation: container structure and limits, block checksums, artifact digest (`ContainerReader::{validate, verify_artifact_digest}`) | `pvec validate`, held to PVec's own validator in the tests | covered (CV1.2) |
 | Each raster's tiles (`validate_raster`) and the CAL-11 residual (`check_residual`), reported without failing the file | `pvec validate` | covered (CV1.2) |
