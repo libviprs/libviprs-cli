@@ -62,6 +62,18 @@ fn parse_seconds(text: &str) -> Result<f64, String> {
     }
 }
 
+/// `--image NAME=FILE`: a plain file name, an equals sign and a path.
+fn parse_image(text: &str) -> Result<(String, PathBuf), String> {
+    match text.split_once('=') {
+        Some((name, file)) if plain_name(name) && !file.is_empty() => {
+            Ok((name.to_owned(), PathBuf::from(file)))
+        }
+        _ => Err(format!(
+            "{text:?} is not NAME=FILE, with NAME a plain file name such as logo.png"
+        )),
+    }
+}
+
 /// `viprs plot`.
 #[derive(Args)]
 pub(crate) struct PlotArgs {
@@ -90,8 +102,32 @@ pub(crate) struct PlotArgs {
     #[arg(long, value_name = "FILE")]
     pc3: Option<PathBuf>,
 
-    /// Skip LIBVIPRS_PLOT_CTB, LIBVIPRS_PLOT_PC3 and the stored default, so a run depends on its flags
-    /// alone. `--ctb` and `--pc3` still apply.
+    /// The directory the drawing's image files are read from, by file name with ASCII case ignored (a DWG
+    /// IMAGE carries a path of its own, of which only the file name counts). Every image file in it goes
+    /// through the core's loader, which holds a file to 64 MiB, a known format and a pixel count, and the
+    /// run to a total, and a refusal exits 1 with a `plot-file-*` code. Without it the walk goes on to
+    /// LIBVIPRS_PLOT_IMAGES, then the directory stored with `viprs plot-defaults set --images`, then none.
+    /// A PDF plot only.
+    #[arg(long, value_name = "DIR")]
+    images: Option<PathBuf>,
+
+    /// One image file for the name the drawing uses, as `logo.png=/art/logo.png` (repeatable), read through the
+    /// same loader as `--images` and winning over a file of that name there. A PDF plot only.
+    #[arg(long, value_name = "NAME=FILE", value_parser = parse_image)]
+    image: Vec<(String, PathBuf)>,
+
+    /// Draw each OLE2FRAME (an embedded spreadsheet table, say) from the preview picture the drawing caches
+    /// for it. A PDF plot only.
+    #[arg(long)]
+    ole_previews: bool,
+
+    /// Plot with every layer on, thawed and printing: the off, frozen and no-plot flags and the freezes of the
+    /// viewports are ignored, xref layers included. A PDF plot only.
+    #[arg(long)]
+    all_layers: bool,
+
+    /// Skip LIBVIPRS_PLOT_CTB, LIBVIPRS_PLOT_PC3, LIBVIPRS_PLOT_IMAGES and the stored default, so a run
+    /// depends on its flags alone. `--ctb`, `--pc3`, `--images` and `--image` still apply.
     #[arg(long)]
     no_defaults: bool,
 
@@ -175,6 +211,21 @@ pub(crate) fn run(args: PlotArgs) {
             "give a name with no path separator, such as --stem plan",
         );
     }
+    if format != Format::Pdf {
+        for (flag, given) in [
+            ("--all-layers", args.all_layers),
+            ("--ole-previews", args.ole_previews),
+            ("--images", args.images.is_some()),
+            ("--image", !args.image.is_empty()),
+        ] {
+            if given {
+                usage_error(
+                    &format!("{flag} only applies to --format pdf"),
+                    "drop it, or plot a PDF",
+                );
+            }
+        }
+    }
     let out_is_file = format == Format::Pdf;
     if out_is_file && args.out.is_dir() {
         usage_error(
@@ -256,7 +307,9 @@ mod imp {
 
     use crate::operational_error;
     use crate::pipeline::{EXIT_INTERRUPTED, install_sigint};
-    use crate::plot_defaults::{Source, describe, device, table, walk};
+    use crate::plot_defaults::{
+        Source, describe, describe_images, device, pick_images, stage_images, table, walk,
+    };
     use crate::vector::with_causes;
 
     /// `--progress`: the core's sheet events, as lines on stderr.
@@ -361,6 +414,25 @@ mod imp {
             ..PlotSettings::default()
         };
 
+        // The images directory walks the same levels, and says where it came from.
+        let images_pick = if format == Format::Pdf {
+            pick_images(args.images.as_deref(), args.no_defaults)
+        } else {
+            None
+        };
+        if format == Format::Pdf {
+            eprintln!(
+                "note: images directory: {}",
+                images_pick
+                    .as_ref()
+                    .map_or_else(|| "none".to_owned(), |(_, d)| d.display().to_string())
+            );
+            let mut from = describe_images(&images_pick);
+            for (name, file) in &args.image {
+                from.push_str(&format!(", --image {name}={}", file.display()));
+            }
+            eprintln!("note: images from: {from}");
+        }
         // The drawing's layouts and layer states, before anything is created.
         let sheets = match paper_sheets::<AcadrustProvider>(CadSource::Path(&args.drawing)) {
             Ok(sheets) => sheets,
@@ -434,7 +506,14 @@ mod imp {
 
         match format {
             Format::Pdf => {
+                // The image files go through the core's loader into a scratch directory of their own, which is
+                // handed to the plot even when it is empty, so an IMAGE that is not found is named in a note.
+                let staged =
+                    stage_images(images_pick.as_ref().map(|(_, d)| d.as_path()), &args.image);
                 let mut plot = PdfPlot::new(source, &args.out)
+                    .ole_previews(args.ole_previews)
+                    .all_layers(args.all_layers)
+                    .images(&staged)
                     .view_profile(profile)
                     .plot_settings(settings)
                     .layouts(wanted)
@@ -453,7 +532,9 @@ mod imp {
                 if let Some(d) = deadline {
                     plot = plot.deadline(d);
                 }
-                match plot.convert() {
+                let converted = plot.convert();
+                let _ = std::fs::remove_dir_all(&staged);
+                match converted {
                     Ok(out) => {
                         eprintln!("pdf  written  {} ({} pages)", out.file.display(), out.pages);
                         for note in &out.notes {
