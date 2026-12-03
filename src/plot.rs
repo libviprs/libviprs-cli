@@ -125,6 +125,14 @@ pub(crate) struct PlotArgs {
     #[arg(long, value_name = "DIR")]
     xrefs: Option<PathBuf>,
 
+    /// The directory the fonts the drawing's text styles name (SHX, big fonts, TrueType) are read from, by file
+    /// name, walked like `--xrefs`: LIBVIPRS_PLOT_FONTS, then `viprs plot-defaults set --fonts`, then none, and
+    /// `--fonts none` for none this run. A font that is not there is a note (`font-substituted`,
+    /// `big-font-not-found`) and the text is set in the built-in face; a font that is there and refused exits 1.
+    /// A PDF plot only.
+    #[arg(long, value_name = "DIR")]
+    fonts: Option<PathBuf>,
+
     /// The directory the drawing's underlays (a PDF page under the linework) are read from, by file name, walked
     /// like `--xrefs`: LIBVIPRS_PLOT_UNDERLAYS, then `viprs plot-defaults set --underlays`, then none, and
     /// `--underlays none` for none this run. An underlay with no file is a note. A PDF plot only.
@@ -158,8 +166,8 @@ pub(crate) struct PlotArgs {
     json: bool,
 
     /// Skip LIBVIPRS_PLOT_CTB, LIBVIPRS_PLOT_PC3, LIBVIPRS_PLOT_IMAGES, LIBVIPRS_PLOT_XREFS,
-    /// LIBVIPRS_PLOT_UNDERLAYS and the stored default, so a run depends on its flags alone. `--ctb`, `--pc3`,
-    /// `--images`, `--image`, `--xrefs` and `--underlays` still apply.
+    /// LIBVIPRS_PLOT_UNDERLAYS, LIBVIPRS_PLOT_FONTS and the stored default, so a run depends on its flags alone. `--ctb`,
+    /// `--pc3`, `--images`, `--image`, `--xrefs`, `--underlays` and `--fonts` still apply.
     #[arg(long)]
     no_defaults: bool,
 
@@ -253,6 +261,7 @@ pub(crate) fn run(args: PlotArgs) {
             ("--image", !args.image.is_empty()),
             ("--xrefs", args.xrefs.is_some()),
             ("--underlays", args.underlays.is_some()),
+            ("--fonts", args.fonts.is_some()),
         ] {
             if given {
                 usage_error(
@@ -461,14 +470,15 @@ mod imp {
         } else {
             None
         };
-        // The xrefs and underlays directories walk the same levels, and each says where it came from.
-        let [xrefs_pick, underlays_pick] = [
+        // The xrefs, underlays and fonts directories walk the same levels, and each says where it came from.
+        let [xrefs_pick, underlays_pick, fonts_pick] = [
             (PlotDefaultFile::Xrefs, args.xrefs.as_deref(), "xrefs"),
             (
                 PlotDefaultFile::Underlays,
                 args.underlays.as_deref(),
                 "underlays",
             ),
+            (PlotDefaultFile::Fonts, args.fonts.as_deref(), "fonts"),
         ]
         .map(|(which, flag, name)| {
             let pick = if format == Format::Pdf {
@@ -584,6 +594,9 @@ mod imp {
                 {
                     plot = plot.images(dir);
                 }
+                if let Some((_, d)) = &fonts_pick {
+                    plot = plot.fonts(d);
+                }
                 let listed = plot.references();
                 if let Some(dir) = &staged {
                     let _ = std::fs::remove_dir_all(dir);
@@ -658,6 +671,9 @@ mod imp {
                 }
                 if let Some((_, d)) = &underlays_pick {
                     plot = plot.underlays(d);
+                }
+                if let Some((_, d)) = &fonts_pick {
+                    plot = plot.fonts(d);
                 }
                 if let Some(u) = unit {
                     plot = plot.unit(u);
