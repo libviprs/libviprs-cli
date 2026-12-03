@@ -141,6 +141,22 @@ pub(crate) struct PlotArgs {
     #[arg(long)]
     all_layers: bool,
 
+    /// Write no `/Link` annotations. The core makes one for each entity carrying a hyperlink (the `PE_URL`
+    /// extended data of AutoCAD's attach-URL), keeping only `http`, `https` and `mailto` addresses and noting
+    /// each one it refuses. A PDF plot only.
+    #[arg(long)]
+    no_hyperlinks: bool,
+
+    /// List every file the drawing names (its images and external references) with the path it stores, where the
+    /// lookup found it under `--images` and what the loader says of it, and write nothing. A file the loader
+    /// refuses is exit 1 with the core's code. A PDF plot only.
+    #[arg(long)]
+    references: bool,
+
+    /// With `--references`, print one JSON document (`"v": 1`) instead of lines.
+    #[arg(long, requires = "references")]
+    json: bool,
+
     /// Skip LIBVIPRS_PLOT_CTB, LIBVIPRS_PLOT_PC3, LIBVIPRS_PLOT_IMAGES, LIBVIPRS_PLOT_XREFS,
     /// LIBVIPRS_PLOT_UNDERLAYS and the stored default, so a run depends on its flags alone. `--ctb`, `--pc3`,
     /// `--images`, `--image`, `--xrefs` and `--underlays` still apply.
@@ -230,6 +246,8 @@ pub(crate) fn run(args: PlotArgs) {
     if format != Format::Pdf {
         for (flag, given) in [
             ("--all-layers", args.all_layers),
+            ("--no-hyperlinks", args.no_hyperlinks),
+            ("--references", args.references),
             ("--ole-previews", args.ole_previews),
             ("--images", args.images.is_some()),
             ("--image", !args.image.is_empty()),
@@ -319,7 +337,8 @@ mod imp {
     use libviprs::pvec::{DwgProvider, SourceUnit, ViewProfile};
     use libviprs::pvec_convert::{
         CadChoices, LayoutSetError, PdfPlot, PlotSettings, PvecConversion, PvecConvertError,
-        PvecLayoutSet, SheetSkip, apply_choices, cad_manifest, check_layer_state, paper_sheets,
+        PvecLayoutSet, SheetSkip, SupportKind, apply_choices, cad_manifest, check_layer_state,
+        paper_sheets,
     };
     use libviprs::{CancelToken, EngineEvent, EngineObserver};
 
@@ -552,6 +571,70 @@ mod imp {
         let deadline = args.deadline.map(Duration::from_secs_f64);
 
         match format {
+            Format::Pdf if args.references => {
+                // The picked directory is read in place, so a path says where the file really is; with
+                // `--image` the staged copies are what the plot would see.
+                let staged = (!args.image.is_empty()).then(|| {
+                    stage_images(images_pick.as_ref().map(|(_, d)| d.as_path()), &args.image)
+                });
+                let mut plot = PdfPlot::new(source, &args.out).ole_previews(args.ole_previews);
+                if let Some(dir) = staged
+                    .as_deref()
+                    .or_else(|| images_pick.as_ref().map(|(_, d)| d.as_path()))
+                {
+                    plot = plot.images(dir);
+                }
+                let listed = plot.references();
+                if let Some(dir) = &staged {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                let refs = listed.unwrap_or_else(|e| crate::operational_error(&with_causes(&e)));
+                let kind = |k: SupportKind| match k {
+                    SupportKind::Image => "image",
+                    SupportKind::Xref => "xref",
+                    _ => "other",
+                };
+                if args.json {
+                    let files: Vec<serde_json::Value> = refs
+                        .files
+                        .iter()
+                        .map(|f| {
+                            serde_json::json!({
+                                "kind": kind(f.kind),
+                                "stored": f.stored,
+                                "resolved": f.resolved.as_ref().map(|p| p.display().to_string()),
+                                "error": f.error.as_ref().map(|e| {
+                                    serde_json::json!({ "code": e.code(), "message": e.to_string() })
+                                }),
+                            })
+                        })
+                        .collect();
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "v": 1,
+                            "kind": "plot-references",
+                            "files": files,
+                            "notes": refs.notes,
+                        })
+                    );
+                } else {
+                    for f in &refs.files {
+                        println!("{}  {}", kind(f.kind), f.stored);
+                        match (&f.resolved, &f.error) {
+                            (_, Some(e)) => println!("  refused ({}): {e}", e.code()),
+                            (Some(path), None) => println!("  found: {}", path.display()),
+                            (None, None) => println!("  not found"),
+                        }
+                    }
+                    for note in &refs.notes {
+                        eprintln!("note: {note}");
+                    }
+                }
+                if let Some(e) = refs.first_error() {
+                    operational_error(&format!("{} ({})", with_causes(e), e.code()));
+                }
+            }
             Format::Pdf => {
                 // The image files go through the core's loader into a scratch directory of their own, which is
                 // handed to the plot even when it is empty, so an IMAGE that is not found is named in a note.
@@ -560,6 +643,7 @@ mod imp {
                 let mut plot = PdfPlot::new(source, &args.out)
                     .ole_previews(args.ole_previews)
                     .all_layers(args.all_layers)
+                    .hyperlinks(!args.no_hyperlinks)
                     .images(&staged)
                     .view_profile(profile)
                     .plot_settings(settings)
