@@ -159,7 +159,15 @@ fn plot(dir: &Path, extra: &[&str]) -> (Output, PathBuf) {
     let dwg = dir.join("plan.dwg");
     let pdf = dir.join("out.pdf");
     let mut args = vec![
-        "plot", s(&dwg), s(&pdf), "--unit", "mm", "--layout", SHEET, "--ctb", "none",
+        "plot",
+        s(&dwg),
+        s(&pdf),
+        "--unit",
+        "mm",
+        "--layout",
+        SHEET,
+        "--ctb",
+        "none",
     ];
     args.extend(extra);
     (go(&args), pdf)
@@ -201,7 +209,10 @@ fn a_plot_writes_one_link_annotation_for_each_linked_entity() {
     let dir = scratch("default");
     drawing(
         &dir,
-        &[("https://example.com/a", "the site"), ("mailto:a@example.com", "")],
+        &[
+            ("https://example.com/a", "the site"),
+            ("mailto:a@example.com", ""),
+        ],
     );
     let (out, pdf) = plot(&dir, &[]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
@@ -246,7 +257,14 @@ fn no_hyperlinks_is_a_pdf_flag_like_ole_previews() {
     let dwg = dir.join("plan.dwg");
     let sheets = dir.join("sheets");
     let out = go(&[
-        "plot", s(&dwg), s(&sheets), "--format", "pmtiles", "--unit", "mm", "--no-hyperlinks",
+        "plot",
+        s(&dwg),
+        s(&sheets),
+        "--format",
+        "pmtiles",
+        "--unit",
+        "mm",
+        "--no-hyperlinks",
     ]);
     assert_eq!(code(&out), 2, "{}", stderr(&out));
     assert!(
@@ -279,7 +297,8 @@ fn references_json_says_where_the_lookup_found_the_file() {
     fs::write(art.join("logo.png"), png_declaring(4, 4)).unwrap();
     let (out, pdf) = plot(&dir, &["--references", "--json", "--images", s(&art)]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
-    let v: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", stdout(&out)));
+    let v: Value =
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", stdout(&out)));
     assert_eq!(v["v"], 1, "{v}");
     let files = v["files"].as_array().expect("files");
     assert_eq!(files.len(), 1, "{v}");
@@ -302,7 +321,11 @@ fn references_with_a_file_the_loader_refuses_exits_1_and_names_the_code() {
     fs::write(art.join("logo.png"), png_declaring(60_000, 60_000)).unwrap();
     let (out, pdf) = plot(&dir, &["--references", "--images", s(&art)]);
     assert_eq!(code(&out), 1, "{}", stdout(&out));
-    assert!(stderr(&out).contains("plot-file-too-many-pixels"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("plot-file-too-many-pixels"),
+        "{}",
+        stderr(&out)
+    );
     assert!(!pdf.exists());
 }
 
