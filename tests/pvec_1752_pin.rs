@@ -8,9 +8,14 @@ use pvec_capabilities::{CapabilityId, Class, FORMAT_VERSION, Registry, Requireme
 fn the_pinned_registry_lists_background_fill_and_entity_link() {
     let r = Registry::v1();
     for (id, name) in [(27, "background_fill"), (28, "entity_link")] {
-        let c = r.get(CapabilityId::new(id)).unwrap_or_else(|| panic!("{id} is not registered"));
+        let c = r
+            .get(CapabilityId::new(id))
+            .unwrap_or_else(|| panic!("{id} is not registered"));
         assert_eq!(c.name, name);
-        assert_eq!((c.class, c.requirement), (Class::Component, Requirement::Optional));
+        assert_eq!(
+            (c.class, c.requirement),
+            (Class::Component, Requirement::Optional)
+        );
     }
 }
 
@@ -22,6 +27,10 @@ fn the_pinned_format_version_is_1_4_0() {
 #[test]
 fn the_core_this_crate_pins_names_the_same_pvec() {
     // the lockstep test reads the core's manifest; this one holds the number the 1752 move is about
-    let manifest = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).unwrap();
-    assert!(!manifest.contains("e1a768ba"), "a pvec dependency still names the pre-324 revision");
+    let manifest =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).unwrap();
+    assert!(
+        !manifest.contains("e1a768ba"),
+        "a pvec dependency still names the pre-324 revision"
+    );
 }
