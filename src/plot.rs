@@ -592,6 +592,8 @@ mod imp {
                 let kind = |k: SupportKind| match k {
                     SupportKind::Image => "image",
                     SupportKind::Xref => "xref",
+                    SupportKind::Font => "font",
+                    SupportKind::BigFont => "big-font",
                     _ => "other",
                 };
                 if args.json {
