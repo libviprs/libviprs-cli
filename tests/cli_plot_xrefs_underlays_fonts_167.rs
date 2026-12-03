@@ -489,7 +489,11 @@ fn text_drawing(dir: &Path, font: &str, big: &str) {
     t.style = "S1".into();
     doc.add_entity_to_layout(EntityType::Text(t), SHEET)
         .expect("text");
-    fs::write(dir.join("plan.dwg"), DwgWriter::write_to_vec(&doc).expect("write")).unwrap();
+    fs::write(
+        dir.join("plan.dwg"),
+        DwgWriter::write_to_vec(&doc).expect("write"),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -501,7 +505,11 @@ fn a_font_the_directory_holds_is_used_and_not_noted_as_substituted() {
     let (out, pdf) = plot(&dir, &["--fonts", s(&d)], &[]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
     assert!(pdf.is_file());
-    assert!(!stderr(&out).contains("font-substituted"), "{}", stderr(&out));
+    assert!(
+        !stderr(&out).contains("font-substituted"),
+        "{}",
+        stderr(&out)
+    );
 }
 
 #[test]
@@ -592,10 +600,22 @@ fn the_stored_fonts_directory_is_what_a_plot_reads_the_fonts_from() {
     let env = [("LIBVIPRS_CONFIG_DIR", s(&cfg))];
     let d = fs::canonicalize(dir.join("fonts")).unwrap();
     fs::write(d.join("tiny.shx"), b"not a font").unwrap();
-    assert_eq!(code(&go(&["plot-defaults", "set", "--fonts", s(&d)], &env)), 0);
+    assert_eq!(
+        code(&go(&["plot-defaults", "set", "--fonts", s(&d)], &env)),
+        0
+    );
     let (out, _) = plot(&dir, &[], &env);
-    assert_eq!(code(&out), 1, "the stored directory is read: {}", stderr(&out));
-    assert!(stderr(&out).contains("plot-file-unreadable"), "{}", stderr(&out));
+    assert_eq!(
+        code(&out),
+        1,
+        "the stored directory is read: {}",
+        stderr(&out)
+    );
+    assert!(
+        stderr(&out).contains("plot-file-unreadable"),
+        "{}",
+        stderr(&out)
+    );
     // --fonts none ignores it for the run.
     let (out, _) = plot(&dir, &["--fonts", "none"], &env);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
@@ -609,15 +629,17 @@ fn references_lists_the_fonts_a_style_names_and_says_where_the_fonts_directory_f
     fs::write(d.join("tiny.shx"), shx()).unwrap();
     let (out, pdf) = plot(&dir, &["--references", "--json", "--fonts", s(&d)], &[]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
-    let v: serde_json::Value = serde_json::from_slice(&out.stdout)
-        .unwrap_or_else(|e| panic!("{e}: {}", stdout(&out)));
+    let v: serde_json::Value =
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", stdout(&out)));
     let files = v["files"].as_array().expect("files");
     let font = files
         .iter()
         .find(|f| f["kind"] == "font" && f["stored"] == "tiny.shx")
         .unwrap_or_else(|| panic!("no tiny.shx row: {v}"));
     assert!(
-        font["resolved"].as_str().is_some_and(|p| p.ends_with("tiny.shx")),
+        font["resolved"]
+            .as_str()
+            .is_some_and(|p| p.ends_with("tiny.shx")),
         "{v}"
     );
     let big = files
