@@ -5,7 +5,8 @@
 //! skipping the variable and the stored one and `--xrefs none` (and `--underlays none`) switching a stored one off for a run.
 //! Every drawing is built here, every config directory is a scratch one, and the real binary is run. No network.
 //!
-//! `--fonts` is not here: it needs the core's `PdfPlot::fonts` (libviprs#1744), and has its own issue.
+//! `--fonts DIR` joins them in libviprs-cli#176 (the core's `PdfPlot::fonts` and `PlotDefaultFile::Fonts`, libviprs#1744): the same
+//! walk with `LIBVIPRS_PLOT_FONTS`, `fonts.dir`, and the font notes the core makes, written before the flag so every cell starts red.
 
 #![cfg(feature = "pvec-convert")]
 #![allow(dead_code)]
@@ -14,18 +15,19 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use acadrust::entities::{Insert, Line};
+use acadrust::entities::{Insert, Line, Text};
 use acadrust::objects::ObjectType;
-use acadrust::tables::BlockRecord;
+use acadrust::tables::{BlockRecord, TextStyle};
 use acadrust::types::Vector3;
 use acadrust::{CadDocument, DwgWriter, EntityType};
 
 const SHEET: &str = "Sheet A";
 
-/// The two kinds: flag, variable, and the name the stored default and the notes use.
-const KINDS: [(&str, &str, &str); 2] = [
+/// The three kinds: flag, variable, and the name the stored default and the notes use.
+const KINDS: [(&str, &str, &str); 3] = [
     ("--xrefs", "LIBVIPRS_PLOT_XREFS", "xrefs"),
     ("--underlays", "LIBVIPRS_PLOT_UNDERLAYS", "underlays"),
+    ("--fonts", "LIBVIPRS_PLOT_FONTS", "fonts"),
 ];
 
 /// Runs viprs with none of the variables the walks read, a HOME that does not exist, then `env`.
@@ -39,6 +41,7 @@ fn go(args: &[&str], env: &[(&str, &str)]) -> Output {
         "LIBVIPRS_PLOT_IMAGES",
         "LIBVIPRS_PLOT_XREFS",
         "LIBVIPRS_PLOT_UNDERLAYS",
+        "LIBVIPRS_PLOT_FONTS",
         "XDG_CONFIG_HOME",
         "APPDATA",
     ] {
@@ -243,9 +246,11 @@ fn clear_with_no_flag_removes_both_and_clear_one_leaves_the_other() {
         0
     );
     assert!(cfg.join("plot/xrefs.dir").is_file());
+    assert!(cfg.join("plot/fonts.dir").is_file());
     assert!(!cfg.join("plot/underlays.dir").exists());
     assert_eq!(code(&go(&["plot-defaults", "clear"], &env)), 0);
     assert!(!cfg.join("plot/xrefs.dir").exists());
+    assert!(!cfg.join("plot/fonts.dir").exists());
 }
 
 #[test]
@@ -443,6 +448,186 @@ fn an_xref_file_that_is_no_drawing_exits_1_naming_the_open_failure_and_writes_no
     assert!(!pdf.exists());
 }
 
+// ---- fonts: what the core does with the directory -----------------------------------------------------
+
+/// A shapes 1.0 file with one glyph, 'L'.
+fn shx() -> Vec<u8> {
+    let mut v = b"AutoCAD-86 shapes 1.0\r\n\x1a".to_vec();
+    let info: Vec<u8> = [b"TINY\0".as_slice(), &[10, 3, 0, 0]].concat();
+    let l: Vec<u8> = [b"L\0".as_slice(), &[0xA4, 0x50, 2, 8, 0, 0xF6, 0]].concat();
+    for n in [0u16, 76, 2] {
+        v.extend_from_slice(&n.to_le_bytes());
+    }
+    for (n, d) in [(0u16, &info), (76, &l)] {
+        v.extend_from_slice(&n.to_le_bytes());
+        v.extend_from_slice(&(d.len() as u16).to_le_bytes());
+    }
+    v.extend_from_slice(&info);
+    v.extend_from_slice(&l);
+    v
+}
+
+/// Replaces the drawing with one whose only entity is a TEXT in a style naming `font` (and `big`).
+fn text_drawing(dir: &Path, font: &str, big: &str) {
+    let mut doc = CadDocument::new();
+    let layout = doc.add_layout(SHEET).expect("layout");
+    let Some(ObjectType::Layout(l)) = doc.objects.get_mut(&layout) else {
+        panic!("the layout object");
+    };
+    l.paper_size = "ISO_A3_(420.00_x_297.00_MM)".into();
+    l.paper_width = 420.0;
+    l.paper_height = 297.0;
+    l.plot_paper_units = 1;
+    l.plot_type = 5;
+    l.plot_scale_numerator = 1.0;
+    l.plot_scale_denominator = 1.0;
+    let mut style = TextStyle::new("S1");
+    style.font_file = font.into();
+    style.big_font_file = big.into();
+    doc.text_styles.add(style).expect("style");
+    let mut t = Text::with_value("LL", Vector3::new(20.0, 20.0, 0.0)).with_height(10.0);
+    t.style = "S1".into();
+    doc.add_entity_to_layout(EntityType::Text(t), SHEET)
+        .expect("text");
+    fs::write(dir.join("plan.dwg"), DwgWriter::write_to_vec(&doc).expect("write")).unwrap();
+}
+
+#[test]
+fn a_font_the_directory_holds_is_used_and_not_noted_as_substituted() {
+    let (dir, _) = setup("font-ok");
+    text_drawing(&dir, "tiny.shx", "");
+    let d = dir.join("fonts");
+    fs::write(d.join("tiny.shx"), shx()).unwrap();
+    let (out, pdf) = plot(&dir, &["--fonts", s(&d)], &[]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert!(pdf.is_file());
+    assert!(!stderr(&out).contains("font-substituted"), "{}", stderr(&out));
+}
+
+#[test]
+fn a_font_the_directory_does_not_hold_is_a_plot_note_and_the_plot_goes_on() {
+    let (dir, _) = setup("font-missing");
+    text_drawing(&dir, "gone.shx", "");
+    let d = dir.join("fonts");
+    fs::write(d.join("tiny.shx"), shx()).unwrap();
+    let (out, pdf) = plot(&dir, &["--fonts", s(&d)], &[]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert!(pdf.is_file());
+    assert!(
+        stderr(&out).contains("note: font-substituted gone.shx"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn a_big_font_the_directory_does_not_hold_is_a_plot_note() {
+    let (dir, _) = setup("font-big");
+    text_drawing(&dir, "tiny.shx", "bigf.shx");
+    let d = dir.join("fonts");
+    fs::write(d.join("tiny.shx"), shx()).unwrap();
+    let (out, _) = plot(&dir, &["--fonts", s(&d)], &[]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("note: big-font-not-found bigf.shx"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn a_font_that_is_there_and_bad_exits_1_with_a_plot_file_code_and_writes_nothing() {
+    let (dir, _) = setup("font-bad");
+    text_drawing(&dir, "tiny.shx", "");
+    let d = dir.join("fonts");
+    fs::write(d.join("tiny.shx"), b"definitely not a compiled font file").unwrap();
+    let (out, pdf) = plot(&dir, &["--fonts", s(&d)], &[]);
+    assert_eq!(code(&out), 1, "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("plot-file-unreadable"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(!pdf.exists());
+}
+
+#[test]
+fn a_font_over_the_core_cap_exits_1_with_plot_file_too_large() {
+    let (dir, _) = setup("font-big-file");
+    text_drawing(&dir, "tiny.shx", "");
+    let d = dir.join("fonts");
+    let f = fs::File::create(d.join("tiny.shx")).unwrap();
+    f.set_len(libviprs::cad::plot_files::MAX_PLOT_FONT_BYTES as u64 + 1)
+        .unwrap();
+    let (out, pdf) = plot(&dir, &["--fonts", s(&d)], &[]);
+    assert_eq!(code(&out), 1, "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("plot-file-too-large"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(!pdf.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_font_that_is_a_link_out_of_the_directory_exits_1_and_writes_nothing() {
+    let (dir, _) = setup("font-link");
+    text_drawing(&dir, "tiny.shx", "");
+    let d = dir.join("fonts");
+    let outside = dir.join("outside.shx");
+    fs::write(&outside, shx()).unwrap();
+    std::os::unix::fs::symlink(&outside, d.join("tiny.shx")).unwrap();
+    let (out, pdf) = plot(&dir, &["--fonts", s(&d)], &[]);
+    assert_eq!(code(&out), 1, "{}", stderr(&out));
+    assert!(stderr(&out).contains("plot-file-"), "{}", stderr(&out));
+    assert!(!pdf.exists());
+}
+
+#[test]
+fn the_stored_fonts_directory_is_what_a_plot_reads_the_fonts_from() {
+    let (dir, _) = setup("font-stored");
+    text_drawing(&dir, "tiny.shx", "");
+    let cfg = dir.join("cfg");
+    let env = [("LIBVIPRS_CONFIG_DIR", s(&cfg))];
+    let d = fs::canonicalize(dir.join("fonts")).unwrap();
+    fs::write(d.join("tiny.shx"), b"not a font").unwrap();
+    assert_eq!(code(&go(&["plot-defaults", "set", "--fonts", s(&d)], &env)), 0);
+    let (out, _) = plot(&dir, &[], &env);
+    assert_eq!(code(&out), 1, "the stored directory is read: {}", stderr(&out));
+    assert!(stderr(&out).contains("plot-file-unreadable"), "{}", stderr(&out));
+    // --fonts none ignores it for the run.
+    let (out, _) = plot(&dir, &["--fonts", "none"], &env);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+}
+
+#[test]
+fn references_lists_the_fonts_a_style_names_and_says_where_the_fonts_directory_found_them() {
+    let (dir, _) = setup("font-refs");
+    text_drawing(&dir, "tiny.shx", "bigf.shx");
+    let d = dir.join("fonts");
+    fs::write(d.join("tiny.shx"), shx()).unwrap();
+    let (out, pdf) = plot(&dir, &["--references", "--json", "--fonts", s(&d)], &[]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|e| panic!("{e}: {}", stdout(&out)));
+    let files = v["files"].as_array().expect("files");
+    let font = files
+        .iter()
+        .find(|f| f["kind"] == "font" && f["stored"] == "tiny.shx")
+        .unwrap_or_else(|| panic!("no tiny.shx row: {v}"));
+    assert!(
+        font["resolved"].as_str().is_some_and(|p| p.ends_with("tiny.shx")),
+        "{v}"
+    );
+    let big = files
+        .iter()
+        .find(|f| f["kind"] == "big-font" && f["stored"] == "bigf.shx")
+        .unwrap_or_else(|| panic!("no bigf.shx row: {v}"));
+    assert!(big["resolved"].is_null(), "{v}");
+    assert!(!pdf.exists(), "--references must write nothing");
+}
+
 // ---- the docs -----------------------------------------------------------------------------------------
 
 #[test]
@@ -456,6 +641,10 @@ fn readme_and_changelog_name_the_new_flags() {
         "LIBVIPRS_PLOT_UNDERLAYS",
         "plot-defaults set --xrefs",
         "xref-not-found",
+        "--fonts",
+        "LIBVIPRS_PLOT_FONTS",
+        "plot-defaults set --fonts",
+        "font-substituted",
     ] {
         assert!(
             readme.contains(needle),
@@ -463,7 +652,7 @@ fn readme_and_changelog_name_the_new_flags() {
         );
     }
     assert!(
-        read("CHANGELOG.md").contains("--xrefs"),
-        "CHANGELOG.md does not mention --xrefs"
+        read("CHANGELOG.md").contains("--fonts"),
+        "CHANGELOG.md does not mention --fonts"
     );
 }
