@@ -484,10 +484,10 @@ viprs plot-defaults write ./defaults                          # libviprs-monochr
 viprs plot-defaults set --ctb office.ctb --pc3 office.pc3     # store copies; later plots use them
 viprs plot-defaults set --images art/                         # store the images directory (its absolute path)
 viprs plot-defaults set --xrefs refs/ --underlays pdfs/       # store the xrefs and underlays directories too
-viprs plot-defaults set --fonts fonts/                         # and the fonts directory (clear --fonts removes it)
+viprs plot-defaults set --fonts fonts/                        # and the fonts directory (clear --fonts removes it)
 viprs plot-defaults show                                      # the directory, and where each file comes from
 viprs plot-defaults show --json --no-defaults --ctb none      # what a plot with those flags would walk to
-viprs plot-defaults clear --ctb                               # remove the stored table (all three without a flag)
+viprs plot-defaults clear --ctb                               # remove the stored table (every default without a flag)
 ```
 
 `write` puts the two built-in files in the directory (created when it does not exist). It keeps a file that is already there unless `--force`, never writes through a symlink, and writes each file to a name of its own and renames it into place. `set` reads each file through the core's loaders (1 MiB, 8 MiB inflated) and stores nothing unless both pass the checks a plot makes: an STB applies nothing and a PC3 with no readable device facts has nothing to give, so both are refused, with the core's codes. The copies keep their bytes under fixed names, `plot/default.ctb` and `plot/default.pc3`, in a directory that is 0700 and files that are 0600 on unix, and your own file names are never used. The two files are the whole state, so you can also drop them in by hand. `set --images DIR` checks every image file in DIR the way a plot loads it and stores the directory's absolute path as `plot/images.dir` (the images themselves are not copied), and `show` and `clear --images` handle it like the others; `show --json` gains `"images": {"source", "path"}`. `show` loads each file the way a plot does, and `--json` prints `{"config_dir", "ctb": {"source", "path"}, "pc3": {...}}` where the source is `flag`, `env`, `stored`, `built-in` or `none`. `clear` removes what was stored and nothing else, and says so when there was nothing.
