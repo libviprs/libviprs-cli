@@ -1498,7 +1498,7 @@ dependencies = [
 [[package]]
 name = "libviprs"
 version = "0.7.0"
-source = "git+https://github.com/libviprs/libviprs?rev=d923fb0dc7cceb3ead36e4c5438cfa49b40b9d01#d923fb0dc7cceb3ead36e4c5438cfa49b40b9d01"
+source = "git+https://github.com/libviprs/libviprs?rev=9737b0ca5b028e3868a6bae73db73b79fe8492d1#9737b0ca5b028e3868a6bae73db73b79fe8492d1"
 dependencies = [
  "ab_glyph",
  "acadrust 0.6.8 (git+https://github.com/libviprs/acadrust?rev=ceccd10e2a875138034664e61af3b8c7ce9408ff)",

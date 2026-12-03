@@ -188,6 +188,7 @@ mod imp {
             PlotDefaultFile::Ctb => "default.ctb",
             PlotDefaultFile::Pc3 => "default.pc3",
             PlotDefaultFile::Images => "images.dir",
+            _ => unreachable!("the CLI only asks for the .ctb, .pc3 and images defaults"),
         }
     }
 
@@ -196,6 +197,7 @@ mod imp {
             PlotDefaultFile::Ctb => "LIBVIPRS_PLOT_CTB",
             PlotDefaultFile::Pc3 => "LIBVIPRS_PLOT_PC3",
             PlotDefaultFile::Images => "LIBVIPRS_PLOT_IMAGES",
+            _ => unreachable!("the CLI only asks for the .ctb, .pc3 and images defaults"),
         }
     }
 
@@ -211,6 +213,8 @@ mod imp {
             (Source::BuiltIn, PlotDefaultFile::Pc3) => "built-in PDF".to_owned(),
             (Source::BuiltIn | Source::None, PlotDefaultFile::Images) => "none".to_owned(),
             (Source::None, _) => "none, the objects' own colours and widths".to_owned(),
+            (Source::Flag(p), _) => p.display().to_string(),
+            (Source::BuiltIn, _) => "none".to_owned(),
         }
     }
 
