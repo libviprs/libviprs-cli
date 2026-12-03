@@ -509,8 +509,8 @@ pub(crate) fn calibrate(args: &CalibrateArgs) {
             chain(&e)
         ))
     });
-    let (georeference, external_id) = current
-        .map(|c| (c.georeference, c.external_id))
+    let (georeference, external_id, ext) = current
+        .map(|c| (c.georeference, c.external_id, c.ext))
         .unwrap_or_default();
     let claim = |metres_per_source_unit, provenance| ScaleClaim {
         metres_per_source_unit,
@@ -553,13 +553,17 @@ pub(crate) fn calibrate(args: &CalibrateArgs) {
         )
     });
     // A calibration with no record cannot be stored (CAL-09), so the external id goes with the last one.
-    let dropped_id = (scale.is_none() && georeference.is_none() && !external_id.is_empty())
-        .then(|| external_id.clone());
-    let calibration = (scale.is_some() || georeference.is_some()).then_some(Calibration {
-        scale,
-        georeference,
-        external_id,
-    });
+    let dropped_id =
+        (scale.is_none() && georeference.is_none() && ext.is_none() && !external_id.is_empty())
+            .then(|| external_id.clone());
+    // The typed points, datums and plan level of pvec#322 stay as they were, like the georeference.
+    let calibration =
+        (scale.is_some() || georeference.is_some() || ext.is_some()).then_some(Calibration {
+            scale,
+            georeference,
+            external_id,
+            ext,
+        });
     recalibrate_file(file, calibration.as_ref()).unwrap_or_else(|e| {
         operational_error(&format!("calibrating {}: {}", file.display(), chain(&e)))
     });
