@@ -116,6 +116,21 @@ pub(crate) struct PlotArgs {
     #[arg(long, value_name = "NAME=FILE", value_parser = parse_image)]
     image: Vec<(String, PathBuf)>,
 
+    /// The directory the drawing's xrefs are looked up in, by the file name of the path each one stores (the
+    /// directory part is never followed, so a drawing cannot point outside it). A drawing that is not there is
+    /// named in an `xref-not-found` note with its stored path; one that is there and refused by the core's
+    /// bounded loader exits 1 with a `plot-file-*` code. Without it the walk goes on to LIBVIPRS_PLOT_XREFS, then
+    /// the directory stored with `viprs plot-defaults set --xrefs`, then none; `--xrefs none` is none for this run
+    /// whatever is stored. A PDF plot only.
+    #[arg(long, value_name = "DIR")]
+    xrefs: Option<PathBuf>,
+
+    /// The directory the drawing's underlays (a PDF page under the linework) are read from, by file name, walked
+    /// like `--xrefs`: LIBVIPRS_PLOT_UNDERLAYS, then `viprs plot-defaults set --underlays`, then none, and
+    /// `--underlays none` for none this run. An underlay with no file is a note. A PDF plot only.
+    #[arg(long, value_name = "DIR")]
+    underlays: Option<PathBuf>,
+
     /// Draw each OLE2FRAME (an embedded spreadsheet table, say) from the preview picture the drawing caches
     /// for it. A PDF plot only.
     #[arg(long)]
@@ -126,8 +141,9 @@ pub(crate) struct PlotArgs {
     #[arg(long)]
     all_layers: bool,
 
-    /// Skip LIBVIPRS_PLOT_CTB, LIBVIPRS_PLOT_PC3, LIBVIPRS_PLOT_IMAGES and the stored default, so a run
-    /// depends on its flags alone. `--ctb`, `--pc3`, `--images` and `--image` still apply.
+    /// Skip LIBVIPRS_PLOT_CTB, LIBVIPRS_PLOT_PC3, LIBVIPRS_PLOT_IMAGES, LIBVIPRS_PLOT_XREFS,
+    /// LIBVIPRS_PLOT_UNDERLAYS and the stored default, so a run depends on its flags alone. `--ctb`, `--pc3`,
+    /// `--images`, `--image`, `--xrefs` and `--underlays` still apply.
     #[arg(long)]
     no_defaults: bool,
 
@@ -217,6 +233,8 @@ pub(crate) fn run(args: PlotArgs) {
             ("--ole-previews", args.ole_previews),
             ("--images", args.images.is_some()),
             ("--image", !args.image.is_empty()),
+            ("--xrefs", args.xrefs.is_some()),
+            ("--underlays", args.underlays.is_some()),
         ] {
             if given {
                 usage_error(
@@ -308,7 +326,7 @@ mod imp {
     use crate::operational_error;
     use crate::pipeline::{EXIT_INTERRUPTED, install_sigint};
     use crate::plot_defaults::{
-        Source, describe, describe_images, device, pick_images, stage_images, table, walk,
+        Source, describe, describe_dir, device, pick_dir, stage_images, table, walk,
     };
     use crate::vector::with_causes;
 
@@ -416,10 +434,39 @@ mod imp {
 
         // The images directory walks the same levels, and says where it came from.
         let images_pick = if format == Format::Pdf {
-            pick_images(args.images.as_deref(), args.no_defaults)
+            pick_dir(
+                PlotDefaultFile::Images,
+                args.images.as_deref(),
+                args.no_defaults,
+            )
         } else {
             None
         };
+        // The xrefs and underlays directories walk the same levels, and each says where it came from.
+        let [xrefs_pick, underlays_pick] = [
+            (PlotDefaultFile::Xrefs, args.xrefs.as_deref(), "xrefs"),
+            (
+                PlotDefaultFile::Underlays,
+                args.underlays.as_deref(),
+                "underlays",
+            ),
+        ]
+        .map(|(which, flag, name)| {
+            let pick = if format == Format::Pdf {
+                pick_dir(which, flag, args.no_defaults)
+            } else {
+                None
+            };
+            if format == Format::Pdf {
+                eprintln!(
+                    "note: {name} directory: {}",
+                    pick.as_ref()
+                        .map_or_else(|| "none".to_owned(), |(_, d)| d.display().to_string())
+                );
+                eprintln!("note: {name} from: {}", describe_dir(which, &pick));
+            }
+            pick
+        });
         if format == Format::Pdf {
             eprintln!(
                 "note: images directory: {}",
@@ -427,7 +474,7 @@ mod imp {
                     .as_ref()
                     .map_or_else(|| "none".to_owned(), |(_, d)| d.display().to_string())
             );
-            let mut from = describe_images(&images_pick);
+            let mut from = describe_dir(PlotDefaultFile::Images, &images_pick);
             for (name, file) in &args.image {
                 from.push_str(&format!(", --image {name}={}", file.display()));
             }
@@ -520,6 +567,12 @@ mod imp {
                     .texts(true)
                     .fills(true)
                     .cancel(cancel);
+                if let Some((_, d)) = &xrefs_pick {
+                    plot = plot.xrefs(d);
+                }
+                if let Some((_, d)) = &underlays_pick {
+                    plot = plot.underlays(d);
+                }
                 if let Some(u) = unit {
                     plot = plot.unit(u);
                 }
@@ -542,7 +595,15 @@ mod imp {
                         }
                     }
                     Err(PvecConvertError::Cancelled) => std::process::exit(EXIT_INTERRUPTED),
-                    Err(e) => fail_with(&e, e.code()),
+                    // A support file the core refuses (an xref or underlay too big, outside its directory, a
+                    // swapped file) is named by the `plot-file-*` code of the file, as for --ctb and --pc3.
+                    Err(e) => {
+                        let code = match &e {
+                            PvecConvertError::PlotFile(inner) => inner.code(),
+                            _ => e.code(),
+                        };
+                        fail_with(&e, code)
+                    }
                 }
             }
             Format::Pmtiles => {

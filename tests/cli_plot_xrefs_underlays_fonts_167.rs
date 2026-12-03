@@ -1,13 +1,11 @@
-//! libviprs-cli#167, `viprs plot` with `--xrefs DIR`, `--underlays DIR` and `--fonts DIR`, walked like `--ctb`, `--pc3` and `--images`.
+//! libviprs-cli#167, `viprs plot` with `--xrefs DIR` and `--underlays DIR`, walked like `--ctb`, `--pc3` and `--images`.
 //!
-//! Per kind: the flag, then `LIBVIPRS_PLOT_XREFS` / `LIBVIPRS_PLOT_UNDERLAYS` / `LIBVIPRS_PLOT_FONTS` (a directory), then the
-//! directory stored with `viprs plot-defaults set --xrefs|--underlays|--fonts DIR`, then none, with `--no-defaults`
-//! skipping the variable and the stored one and `--xrefs none` (and the other two) switching a stored one off for a run.
+//! Per kind: the flag, then `LIBVIPRS_PLOT_XREFS` / `LIBVIPRS_PLOT_UNDERLAYS` (a directory), then the
+//! directory stored with `viprs plot-defaults set --xrefs|--underlays DIR`, then none, with `--no-defaults`
+//! skipping the variable and the stored one and `--xrefs none` (and `--underlays none`) switching a stored one off for a run.
 //! Every drawing is built here, every config directory is a scratch one, and the real binary is run. No network.
 //!
-//! These are red on purpose. The flags need the core's `PdfPlot::xrefs`, `underlays` and `fonts` and its
-//! `plot_defaults` kinds for the three (libviprs D2.1 #1741, D2.2 #1742, D2.4 #1744), and the first run of this file
-//! shows every one failing on the missing flag.
+//! `--fonts` is not here: it needs the core's `PdfPlot::fonts` (libviprs#1744), and has its own issue.
 
 #![cfg(feature = "pvec-convert")]
 #![allow(dead_code)]
@@ -24,11 +22,10 @@ use acadrust::{CadDocument, DwgWriter, EntityType};
 
 const SHEET: &str = "Sheet A";
 
-/// The three kinds: flag, variable, and the name the stored default and the notes use.
-const KINDS: [(&str, &str, &str); 3] = [
+/// The two kinds: flag, variable, and the name the stored default and the notes use.
+const KINDS: [(&str, &str, &str); 2] = [
     ("--xrefs", "LIBVIPRS_PLOT_XREFS", "xrefs"),
     ("--underlays", "LIBVIPRS_PLOT_UNDERLAYS", "underlays"),
-    ("--fonts", "LIBVIPRS_PLOT_FONTS", "fonts"),
 ];
 
 /// Runs viprs with none of the variables the walks read, a HOME that does not exist, then `env`.
@@ -42,7 +39,6 @@ fn go(args: &[&str], env: &[(&str, &str)]) -> Output {
         "LIBVIPRS_PLOT_IMAGES",
         "LIBVIPRS_PLOT_XREFS",
         "LIBVIPRS_PLOT_UNDERLAYS",
-        "LIBVIPRS_PLOT_FONTS",
         "XDG_CONFIG_HOME",
         "APPDATA",
     ] {
@@ -235,20 +231,21 @@ fn the_stored_default_is_the_third_level_and_show_and_clear_know_it() {
 }
 
 #[test]
-fn clear_with_no_flag_removes_all_three_and_clear_one_leaves_the_others() {
+fn clear_with_no_flag_removes_both_and_clear_one_leaves_the_other() {
     let (dir, cfg) = setup("clear");
     let env = [("LIBVIPRS_CONFIG_DIR", s(&cfg))];
     for (flag, _, name) in KINDS {
         let d = fs::canonicalize(dir.join(name)).unwrap();
         assert_eq!(code(&go(&["plot-defaults", "set", flag, s(&d)], &env)), 0);
     }
-    assert_eq!(code(&go(&["plot-defaults", "clear", "--fonts"], &env)), 0);
+    assert_eq!(
+        code(&go(&["plot-defaults", "clear", "--underlays"], &env)),
+        0
+    );
     assert!(cfg.join("plot/xrefs.dir").is_file());
-    assert!(cfg.join("plot/underlays.dir").is_file());
-    assert!(!cfg.join("plot/fonts.dir").exists());
+    assert!(!cfg.join("plot/underlays.dir").exists());
     assert_eq!(code(&go(&["plot-defaults", "clear"], &env)), 0);
     assert!(!cfg.join("plot/xrefs.dir").exists());
-    assert!(!cfg.join("plot/underlays.dir").exists());
 }
 
 #[test]
@@ -420,11 +417,15 @@ fn an_xref_the_directory_does_not_hold_is_named_in_a_plot_note_with_its_stored_p
     assert!(stderr(&out).contains("core.dwg"), "{}", stderr(&out));
 }
 
+#[cfg(unix)]
 #[test]
-fn an_xref_file_the_loader_refuses_exits_1_with_a_plot_file_code_and_writes_nothing() {
+fn an_xref_the_core_refuses_exits_1_with_a_plot_file_code_and_writes_nothing() {
+    // A symlink that leaves the directory is refused by the core's lookup, whatever it points at.
     let (dir, _) = setup("xref-bad");
     let d = dir.join("xrefs");
-    fs::write(d.join("core.dwg"), b"this is not a drawing").unwrap();
+    let outside = dir.join("outside.dwg");
+    fs::write(&outside, b"this is not a drawing").unwrap();
+    std::os::unix::fs::symlink(&outside, d.join("core.dwg")).unwrap();
     let (out, pdf) = plot(&dir, &["--xrefs", s(&d)], &[]);
     assert_eq!(code(&out), 1, "{}", stderr(&out));
     assert!(stderr(&out).contains("plot-file-"), "{}", stderr(&out));
@@ -432,17 +433,13 @@ fn an_xref_file_the_loader_refuses_exits_1_with_a_plot_file_code_and_writes_noth
 }
 
 #[test]
-fn a_font_file_over_the_cap_exits_1_with_plot_file_too_large() {
-    let (dir, _) = setup("font-big");
-    let d = dir.join("fonts");
-    fs::write(d.join("txt.shx"), vec![0u8; 9 * 1024 * 1024]).unwrap();
-    let (out, pdf) = plot(&dir, &["--fonts", s(&d)], &[]);
+fn an_xref_file_that_is_no_drawing_exits_1_naming_the_open_failure_and_writes_nothing() {
+    let (dir, _) = setup("xref-garbage");
+    let d = dir.join("xrefs");
+    fs::write(d.join("core.dwg"), b"this is not a drawing").unwrap();
+    let (out, pdf) = plot(&dir, &["--xrefs", s(&d)], &[]);
     assert_eq!(code(&out), 1, "{}", stderr(&out));
-    assert!(
-        stderr(&out).contains("plot-file-too-large"),
-        "{}",
-        stderr(&out)
-    );
+    assert!(stderr(&out).contains("OPEN_FAILED"), "{}", stderr(&out));
     assert!(!pdf.exists());
 }
 
@@ -455,10 +452,8 @@ fn readme_and_changelog_name_the_new_flags() {
     for needle in [
         "--xrefs",
         "--underlays",
-        "--fonts",
         "LIBVIPRS_PLOT_XREFS",
         "LIBVIPRS_PLOT_UNDERLAYS",
-        "LIBVIPRS_PLOT_FONTS",
         "plot-defaults set --xrefs",
         "xref-not-found",
     ] {
