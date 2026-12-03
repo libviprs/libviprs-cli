@@ -1498,7 +1498,7 @@ dependencies = [
 [[package]]
 name = "libviprs"
 version = "0.7.0"
-source = "git+https://github.com/libviprs/libviprs?rev=d923fb0dc7cceb3ead36e4c5438cfa49b40b9d01#d923fb0dc7cceb3ead36e4c5438cfa49b40b9d01"
+source = "git+https://github.com/libviprs/libviprs?rev=54788cf554db57524befb247be0fe6aade959e01#54788cf554db57524befb247be0fe6aade959e01"
 dependencies = [
  "ab_glyph",
  "acadrust 0.6.8 (git+https://github.com/libviprs/acadrust?rev=ceccd10e2a875138034664e61af3b8c7ce9408ff)",
@@ -2069,7 +2069,7 @@ checksum = "1d8f70e07b9c3962945a74e59ca1c511bba65b6419468acc217c457d93f3c740"
 [[package]]
 name = "pvec"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 dependencies = [
  "pvec-capabilities",
  "pvec-codec",
@@ -2084,12 +2084,12 @@ dependencies = [
 [[package]]
 name = "pvec-capabilities"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 
 [[package]]
 name = "pvec-codec"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 dependencies = [
  "pvec-capabilities",
  "pvec-entity",
@@ -2100,7 +2100,7 @@ dependencies = [
 [[package]]
 name = "pvec-components"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 dependencies = [
  "pvec-capabilities",
  "pvec-entity",
@@ -2110,7 +2110,7 @@ dependencies = [
 [[package]]
 name = "pvec-conformance"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 dependencies = [
  "pvec-capabilities",
  "pvec-components",
@@ -2123,7 +2123,7 @@ dependencies = [
 [[package]]
 name = "pvec-container"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 dependencies = [
  "lz4_flex",
  "miniz_oxide 0.9.1",
@@ -2138,7 +2138,7 @@ dependencies = [
 [[package]]
 name = "pvec-corpus"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 dependencies = [
  "pvec-capabilities",
  "pvec-numeric",
@@ -2147,7 +2147,7 @@ dependencies = [
 [[package]]
 name = "pvec-entity"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 dependencies = [
  "pvec-geometry",
  "pvec-numeric",
@@ -2156,7 +2156,7 @@ dependencies = [
 [[package]]
 name = "pvec-geometry"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 dependencies = [
  "pvec-numeric",
 ]
@@ -2164,7 +2164,7 @@ dependencies = [
 [[package]]
 name = "pvec-interchange"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 dependencies = [
  "miniz_oxide 0.9.1",
  "pvec-capabilities",
@@ -2178,12 +2178,12 @@ dependencies = [
 [[package]]
 name = "pvec-numeric"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 
 [[package]]
 name = "pvec-stream"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 dependencies = [
  "pvec-components",
  "pvec-container",
@@ -2195,7 +2195,7 @@ dependencies = [
 [[package]]
 name = "pvec-testkit"
 version = "0.0.0"
-source = "git+https://github.com/libviprs/pvec?rev=e1a768ba53b0fc4d530fc8b528c04159299c6f10#e1a768ba53b0fc4d530fc8b528c04159299c6f10"
+source = "git+https://github.com/libviprs/pvec?rev=544afaf8ee07e75bcb4575c861ced01a3a700fc0#544afaf8ee07e75bcb4575c861ced01a3a700fc0"
 dependencies = [
  "pvec-capabilities",
  "pvec-components",
