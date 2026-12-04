@@ -43,29 +43,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "acadrust"
-version = "0.6.8"
-source = "git+https://github.com/libviprs/acadrust?rev=5bf63c7b1653fbb5a51f2f8a5a5a3f01a567c094#5bf63c7b1653fbb5a51f2f8a5a5a3f01a567c094"
-dependencies = [
- "anyhow",
- "bitflags 2.13.2",
- "byteorder",
- "encoding_rs",
- "flate2",
- "foldhash",
- "indexmap",
- "itoa",
- "memmap2",
- "nom 7.1.3",
- "oem_cp",
- "once_cell",
- "rayon",
- "ryu",
- "thiserror",
- "web-time",
-]
-
-[[package]]
 name = "acadsharp-rs"
 version = "0.1.0"
 source = "git+https://github.com/libviprs/acadsharp-rs?rev=f23f37bd453e02e660ef655faa381c45509d8ac1#f23f37bd453e02e660ef655faa381c45509d8ac1"
@@ -1501,7 +1478,7 @@ version = "0.7.0"
 source = "git+https://github.com/libviprs/libviprs?rev=7dad31bd659760a9799cc3e0293c045e9aa29272#7dad31bd659760a9799cc3e0293c045e9aa29272"
 dependencies = [
  "ab_glyph",
- "acadrust 0.6.8 (git+https://github.com/libviprs/acadrust?rev=38082496848990b5188c09e5c9c2a820ed95c6bd)",
+ "acadrust",
  "acadsharp-rs",
  "blake3",
  "exr",
@@ -1544,7 +1521,7 @@ dependencies = [
 name = "libviprs-cli"
 version = "0.6.1"
 dependencies = [
- "acadrust 0.6.8 (git+https://github.com/libviprs/acadrust?rev=5bf63c7b1653fbb5a51f2f8a5a5a3f01a567c094)",
+ "acadrust",
  "anyhow",
  "clap",
  "ctrlc",

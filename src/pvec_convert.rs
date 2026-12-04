@@ -39,6 +39,8 @@ mod knobs;
 #[cfg(all(feature = "pvec-convert", feature = "pvec-raster"))]
 mod pdf;
 
+#[cfg(feature = "pvec-convert")]
+pub(crate) use imp::say;
 use knobs::{
     CalibrationArgs, CapabilityArgs, PdfArgs, RegionArgs, SourceLimitArgs, ViewArgs, WriterArgs,
 };
@@ -366,6 +368,7 @@ mod imp {
     use libviprs::pvec::components::StreamSelection;
     use libviprs::pvec::dwg_acadrust::AcadrustProvider;
     use libviprs::pvec::provider::SourceColour;
+    use libviprs::pvec::publish::open_published;
     use libviprs::pvec::regions::RegionConfig;
     use libviprs::pvec::writer::{CapabilityId, LeafConfig, SpillConfig, WriteError};
     use libviprs::pvec::{InsertLayerRule, LayerOverride, LayerStateRule, ViewportFreezeRule};
@@ -373,8 +376,8 @@ mod imp {
     use libviprs::pvec_convert::GeoreferenceHandoff;
     use libviprs::pvec_convert::{
         Calibration, CapabilityPolicy, ConversionProfile, LayoutSetError, PvecConversion,
-        PvecConvertError, PvecLayoutSet, ScaleClaim, ScaleProvenance, SheetSkip, import_sidecar,
-        paper_sheets,
+        PvecConversionOutput, PvecConvertError, PvecLayoutSet, ScaleClaim, ScaleProvenance,
+        SheetSkip, import_sidecar, paper_sheets,
     };
 
     use crate::operational_error;
@@ -561,6 +564,34 @@ mod imp {
                 .map(|n| (n.clone(), LayerOverride::Visible)),
         );
         Some(p)
+    }
+
+    /// What a conversion says beyond "written", on stderr: each of the core's notes for the drawing as a
+    /// whole (`geodata-not-applied <reason>`, the refused hyperlinks and the rest, libviprs#1785), and the
+    /// georeference the drawing's GEODATA gave the artifact (the conversions here take no georeference
+    /// from anywhere else, and a sidecar is imported after this). `label` leads each line of a sheet and
+    /// is empty for model space. Two callers: `pvec convert` and `plot --format pvec`.
+    pub(crate) fn say(out: &PvecConversionOutput, label: &str) {
+        let lead = if label.is_empty() {
+            String::new()
+        } else {
+            format!("{label}  ")
+        };
+        for note in &out.notes {
+            eprintln!("{lead}note: {note}");
+        }
+        let crs = open_published(&out.artifact)
+            .ok()
+            .and_then(|r| r.calibration().ok().flatten())
+            .and_then(|c| c.georeference.as_ref().map(|g| g.crs_id.to_string()));
+        if let Some(crs) = crs {
+            let crs = if crs.is_empty() {
+                "a WKT definition"
+            } else {
+                &crs
+            };
+            eprintln!("{lead}georeference: {crs} (from the drawing's GEODATA)");
+        }
     }
 
     /// The unit, the capabilities, the calibration, the view, the limits, the layout of the artifact,
@@ -807,6 +838,7 @@ mod imp {
             match configure(c, args, unit, per_metre, calibration.as_ref(), false).convert() {
                 Ok(out) => {
                     eprintln!("model  written  {} ({} entities)", name(&dest), out.written);
+                    say(&out, "model");
                     if let Some((path, cal)) = &sidecar {
                         eprintln!("model  {}", import(&dest, path, cal));
                     }
@@ -858,6 +890,9 @@ mod imp {
                 s.layout,
                 name(&s.file)
             );
+            if let Ok(o) = &s.outcome {
+                say(o, &format!("{:>3} {}", s.tab_order, s.layout));
+            }
             #[cfg(feature = "pvec-raster-thumbnail")]
             if let Ok(o) = &s.outcome
                 && let Err(e) = save_thumbnail(&s.file, o.thumbnail.as_deref())
