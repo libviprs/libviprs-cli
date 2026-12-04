@@ -39,6 +39,8 @@ mod knobs;
 #[cfg(all(feature = "pvec-convert", feature = "pvec-raster"))]
 mod pdf;
 
+#[cfg(feature = "pvec-convert")]
+pub(crate) use imp::say;
 use knobs::{
     CalibrationArgs, CapabilityArgs, PdfArgs, RegionArgs, SourceLimitArgs, ViewArgs, WriterArgs,
 };
@@ -168,6 +170,39 @@ pub(crate) struct ConvertArgs {
     #[arg(long, conflicts_with = "geometry_only")]
     annotations: bool,
 
+    /// Write each entity's hyperlink (the `PE_URL` extended data of AutoCAD's attach-URL) as an `entity_link`
+    /// record (capability 28), keeping only `http`, `https` and `mailto` addresses and noting each refusal
+    /// (`note: hyperlink-refused SCHEME`). It needs the component streams, so it cannot be combined with
+    /// --geometry-only. Without this flag or `--no-hyperlinks` the library's default decides.
+    #[arg(long, conflicts_with_all = ["geometry_only", "no_hyperlinks"])]
+    hyperlinks: bool,
+
+    /// Write no hyperlinks. See `--hyperlinks`.
+    #[arg(long)]
+    no_hyperlinks: bool,
+
+    /// The directory the drawing's xrefs are looked up in, by the file name of the path each one stores (the
+    /// directory part is never followed). An xref that is not there is the sheet's `note: xref-not-found`; one
+    /// that is there and refused (too big, a symlink out of the directory) exits 1. Unlike `viprs plot`, no
+    /// variable or stored default is read.
+    #[arg(long, value_name = "DIR")]
+    xrefs: Option<PathBuf>,
+
+    /// The directory the drawing's PDF underlays are read from, by file name. No variable or stored default.
+    #[arg(long, value_name = "DIR")]
+    underlays: Option<PathBuf>,
+
+    /// The directory the fonts the drawing's text styles name (SHX, big fonts, TrueType) are read from, by file
+    /// name. A font that is not there is the sheet's `note: font-substituted NAME` and the text is set in the
+    /// built-in face. No variable or stored default.
+    #[arg(long, value_name = "DIR")]
+    fonts: Option<PathBuf>,
+
+    /// The directory the drawing's IMAGE files are read from, by file name, to place each as a raster. No
+    /// variable or stored default.
+    #[arg(long, value_name = "DIR")]
+    images: Option<PathBuf>,
+
     /// Which lines are walls and columns for --regions (repeatable): KIND:MATCH=CLASS. KIND is
     /// `layer` or `block` (a glob with * and ?, case ignored), `colour` (an AutoCAD colour
     /// index, 1 to 255) or `lineweight` (hundredths of a millimetre); CLASS is `wall` or
@@ -225,6 +260,12 @@ impl ConvertArgs {
             (self.geometry_only, "--geometry-only"),
             (self.regions, "--regions"),
             (self.annotations, "--annotations"),
+            (self.hyperlinks, "--hyperlinks"),
+            (self.no_hyperlinks, "--no-hyperlinks"),
+            (self.xrefs.is_some(), "--xrefs"),
+            (self.underlays.is_some(), "--underlays"),
+            (self.fonts.is_some(), "--fonts"),
+            (self.images.is_some(), "--images"),
             (!self.element_rules.is_empty(), "--element-rule"),
             (self.thumbnail.is_some(), "--thumbnail"),
         ]);
@@ -303,6 +344,18 @@ pub(crate) fn run(args: ConvertArgs) {
             "give a directory; it is created when it does not exist",
         );
     }
+    for (flag, dir) in [
+        ("--xrefs", &args.xrefs),
+        ("--underlays", &args.underlays),
+        ("--fonts", &args.fonts),
+        ("--images", &args.images),
+    ] {
+        if let Some(d) = dir
+            && !d.is_dir()
+        {
+            crate::operational_error(&format!("{flag}: {} is not a directory", d.display()));
+        }
+    }
     #[cfg(feature = "pvec-convert")]
     {
         if a_pdf {
@@ -366,6 +419,7 @@ mod imp {
     use libviprs::pvec::components::StreamSelection;
     use libviprs::pvec::dwg_acadrust::AcadrustProvider;
     use libviprs::pvec::provider::SourceColour;
+    use libviprs::pvec::publish::open_published;
     use libviprs::pvec::regions::RegionConfig;
     use libviprs::pvec::writer::{CapabilityId, LeafConfig, SpillConfig, WriteError};
     use libviprs::pvec::{InsertLayerRule, LayerOverride, LayerStateRule, ViewportFreezeRule};
@@ -373,8 +427,8 @@ mod imp {
     use libviprs::pvec_convert::GeoreferenceHandoff;
     use libviprs::pvec_convert::{
         Calibration, CapabilityPolicy, ConversionProfile, LayoutSetError, PvecConversion,
-        PvecConvertError, PvecLayoutSet, ScaleClaim, ScaleProvenance, SheetSkip, import_sidecar,
-        paper_sheets,
+        PvecConversionOutput, PvecConvertError, PvecLayoutSet, ScaleClaim, ScaleProvenance,
+        SheetSkip, import_sidecar, paper_sheets,
     };
 
     use crate::operational_error;
@@ -563,6 +617,42 @@ mod imp {
         Some(p)
     }
 
+    /// What a conversion says beyond "written", on stderr: each of the core's notes for the drawing as a
+    /// whole (`geodata-not-applied <reason>`, the refused hyperlinks and the rest, libviprs#1785), and the
+    /// georeference the drawing's GEODATA gave the artifact (the conversions here take no georeference
+    /// from anywhere else, and a sidecar is imported after this). `label` leads each line of a sheet and
+    /// is empty for model space. Two callers: `pvec convert` and `plot --format pvec`.
+    pub(crate) fn say(out: &PvecConversionOutput, label: &str) {
+        let lead = if label.is_empty() {
+            String::new()
+        } else {
+            format!("{label}  ")
+        };
+        // A paper sheet's report also carries what the sheet could not draw (the refused links of #1750 and
+        // the rest); model space has no sheet summary, so its notes are the whole-drawing ones alone.
+        // The xref lookup says what it could not find in the report's xref summary (`xref-not-found PATH`).
+        let sheet = out.report.sheet.iter().flat_map(|s| &s.notes);
+        let mut seen: Vec<&String> = Vec::new();
+        for note in out.notes.iter().chain(sheet).chain(&out.report.xrefs.notes) {
+            if !seen.contains(&note) {
+                seen.push(note);
+                eprintln!("{lead}note: {note}");
+            }
+        }
+        let crs = open_published(&out.artifact)
+            .ok()
+            .and_then(|r| r.calibration().ok().flatten())
+            .and_then(|c| c.georeference.as_ref().map(|g| g.crs_id.to_string()));
+        if let Some(crs) = crs {
+            let crs = if crs.is_empty() {
+                "a WKT definition"
+            } else {
+                &crs
+            };
+            eprintln!("{lead}georeference: {crs} (from the drawing's GEODATA)");
+        }
+    }
+
     /// The unit, the capabilities, the calibration, the view, the limits, the layout of the artifact,
     /// the component streams, the regions step and the thumbnail, the same for model space and a sheet.
     fn configure<'a>(
@@ -625,8 +715,26 @@ mod imp {
             } else {
                 StreamSelection::ALL
             })
-            .annotations(args.annotations)
-            .regions(args.regions.then(|| region_config(args, per_metre)));
+            .annotations(args.annotations);
+        // Neither switch means the library's default, so the setter is only called with what was asked for.
+        let c = match (args.hyperlinks, args.no_hyperlinks) {
+            (true, _) => c.hyperlinks(true),
+            (_, true) => c.hyperlinks(false),
+            _ => c,
+        };
+        let mut c = c.regions(args.regions.then(|| region_config(args, per_metre)));
+        if let Some(d) = &args.xrefs {
+            c = c.xrefs(d);
+        }
+        if let Some(d) = &args.underlays {
+            c = c.underlays(d);
+        }
+        if let Some(d) = &args.fonts {
+            c = c.fonts(d);
+        }
+        if let Some(d) = &args.images {
+            c = c.images(d);
+        }
         let c = if args.element_rules.is_empty() {
             c
         } else {
@@ -807,6 +915,7 @@ mod imp {
             match configure(c, args, unit, per_metre, calibration.as_ref(), false).convert() {
                 Ok(out) => {
                     eprintln!("model  written  {} ({} entities)", name(&dest), out.written);
+                    say(&out, "model");
                     if let Some((path, cal)) = &sidecar {
                         eprintln!("model  {}", import(&dest, path, cal));
                     }
@@ -858,6 +967,9 @@ mod imp {
                 s.layout,
                 name(&s.file)
             );
+            if let Ok(o) = &s.outcome {
+                say(o, &format!("{:>3} {}", s.tab_order, s.layout));
+            }
             #[cfg(feature = "pvec-raster-thumbnail")]
             if let Ok(o) = &s.outcome
                 && let Err(e) = save_thumbnail(&s.file, o.thumbnail.as_deref())

@@ -62,6 +62,18 @@ fn parse_seconds(text: &str) -> Result<f64, String> {
     }
 }
 
+/// `--image NAME=FILE`: a plain file name, an equals sign and a path.
+fn parse_image(text: &str) -> Result<(String, PathBuf), String> {
+    match text.split_once('=') {
+        Some((name, file)) if plain_name(name) && !file.is_empty() => {
+            Ok((name.to_owned(), PathBuf::from(file)))
+        }
+        _ => Err(format!(
+            "{text:?} is not NAME=FILE, with NAME a plain file name such as logo.png"
+        )),
+    }
+}
+
 /// `viprs plot`.
 #[derive(Args)]
 pub(crate) struct PlotArgs {
@@ -90,8 +102,79 @@ pub(crate) struct PlotArgs {
     #[arg(long, value_name = "FILE")]
     pc3: Option<PathBuf>,
 
-    /// Skip LIBVIPRS_PLOT_CTB, LIBVIPRS_PLOT_PC3 and the stored default, so a run depends on its flags
-    /// alone. `--ctb` and `--pc3` still apply.
+    /// The directory the drawing's image files are read from, by file name with ASCII case ignored (a DWG
+    /// IMAGE carries a path of its own, of which only the file name counts). Every image file in it goes
+    /// through the core's loader, which holds a file to 64 MiB, a known format and a pixel count, and the
+    /// run to a total, and a refusal exits 1 with a `plot-file-*` code. Without it the walk goes on to
+    /// LIBVIPRS_PLOT_IMAGES, then the directory stored with `viprs plot-defaults set --images`, then none.
+    /// A PDF or PVEC plot only (exit 2 for pmtiles).
+    #[arg(long, value_name = "DIR")]
+    images: Option<PathBuf>,
+
+    /// One image file for the name the drawing uses, as `logo.png=/art/logo.png` (repeatable), read through the
+    /// same loader as `--images` and winning over a file of that name there. A PDF plot only.
+    #[arg(long, value_name = "NAME=FILE", value_parser = parse_image)]
+    image: Vec<(String, PathBuf)>,
+
+    /// The directory the drawing's xrefs are looked up in, by the file name of the path each one stores (the
+    /// directory part is never followed, so a drawing cannot point outside it). A drawing that is not there is
+    /// named in an `xref-not-found` note with its stored path; one that is there and refused by the core's
+    /// bounded loader exits 1 with a `plot-file-*` code. Without it the walk goes on to LIBVIPRS_PLOT_XREFS, then
+    /// the directory stored with `viprs plot-defaults set --xrefs`, then none; `--xrefs none` is none for this run
+    /// whatever is stored. A PDF or PVEC plot only (exit 2 for pmtiles).
+    #[arg(long, value_name = "DIR")]
+    xrefs: Option<PathBuf>,
+
+    /// The directory the fonts the drawing's text styles name (SHX, big fonts, TrueType) are read from, by file
+    /// name, walked like `--xrefs`: LIBVIPRS_PLOT_FONTS, then `viprs plot-defaults set --fonts`, then none, and
+    /// `--fonts none` for none this run. A font that is not there is a note (`font-substituted`,
+    /// `big-font-not-found`) and the text is set in the built-in face; a font that is there and refused exits 1.
+    /// A PDF or PVEC plot only (exit 2 for pmtiles).
+    #[arg(long, value_name = "DIR")]
+    fonts: Option<PathBuf>,
+
+    /// The directory the drawing's underlays (a PDF page under the linework) are read from, by file name, walked
+    /// like `--xrefs`: LIBVIPRS_PLOT_UNDERLAYS, then `viprs plot-defaults set --underlays`, then none, and
+    /// `--underlays none` for none this run. An underlay with no file is a note. A PDF or PVEC plot only (exit 2 for pmtiles).
+    #[arg(long, value_name = "DIR")]
+    underlays: Option<PathBuf>,
+
+    /// Draw each OLE2FRAME (an embedded spreadsheet table, say) from the preview picture the drawing caches
+    /// for it. A PDF plot only.
+    #[arg(long)]
+    ole_previews: bool,
+
+    /// Plot with every layer on, thawed and printing: the off, frozen and no-plot flags and the freezes of the
+    /// viewports are ignored, xref layers included. A PDF plot only.
+    #[arg(long)]
+    all_layers: bool,
+
+    /// Write the drawing's hyperlinks (the `PE_URL` extended data of AutoCAD's attach-URL), keeping only `http`,
+    /// `https` and `mailto` addresses and noting each one it refuses: a `/Link` annotation for each in a PDF, an
+    /// `entity_link` record (capability 28) in a PVEC. Without this flag or `--no-hyperlinks` the core's own default
+    /// decides. Not for `--format pmtiles`.
+    #[arg(long, conflicts_with = "no_hyperlinks")]
+    hyperlinks: bool,
+
+    /// Write no hyperlinks (no `/Link` annotations, no `entity_link` records). See `--hyperlinks`. Not for
+    /// `--format pmtiles`.
+    #[arg(long)]
+    no_hyperlinks: bool,
+
+    /// List every file the drawing names (its images and external references) with the path it stores, where the
+    /// lookup found it under `--images`, `--xrefs` or `--fonts` (walked like a plot walks them) and what the loader
+    /// says of it, and write nothing. Underlays are not in the list. A file the loader
+    /// refuses is exit 1 with the core's code. A PDF plot only.
+    #[arg(long)]
+    references: bool,
+
+    /// With `--references`, print one JSON document (`"v": 1`) instead of lines.
+    #[arg(long, requires = "references")]
+    json: bool,
+
+    /// Skip LIBVIPRS_PLOT_CTB, LIBVIPRS_PLOT_PC3, LIBVIPRS_PLOT_IMAGES, LIBVIPRS_PLOT_XREFS,
+    /// LIBVIPRS_PLOT_UNDERLAYS, LIBVIPRS_PLOT_FONTS and the stored default, so a run depends on its flags alone. `--ctb`,
+    /// `--pc3`, `--images`, `--image`, `--xrefs`, `--underlays` and `--fonts` still apply.
     #[arg(long)]
     no_defaults: bool,
 
@@ -175,6 +258,38 @@ pub(crate) fn run(args: PlotArgs) {
             "give a name with no path separator, such as --stem plan",
         );
     }
+    if format != Format::Pdf {
+        for (flag, given) in [
+            ("--all-layers", args.all_layers),
+            ("--references", args.references),
+            ("--ole-previews", args.ole_previews),
+            ("--image", !args.image.is_empty()),
+        ] {
+            if given {
+                usage_error(
+                    &format!("{flag} only applies to --format pdf"),
+                    "drop it, or plot a PDF",
+                );
+            }
+        }
+    }
+    if format == Format::Pmtiles {
+        for (flag, given) in [
+            ("--hyperlinks", args.hyperlinks),
+            ("--no-hyperlinks", args.no_hyperlinks),
+            ("--images", args.images.is_some()),
+            ("--xrefs", args.xrefs.is_some()),
+            ("--underlays", args.underlays.is_some()),
+            ("--fonts", args.fonts.is_some()),
+        ] {
+            if given {
+                usage_error(
+                    &format!("{flag} only applies to --format pdf or pvec"),
+                    "drop it, or plot a PDF or a PVEC",
+                );
+            }
+        }
+    }
     let out_is_file = format == Format::Pdf;
     if out_is_file && args.out.is_dir() {
         usage_error(
@@ -250,14 +365,38 @@ mod imp {
     use libviprs::pvec::{DwgProvider, SourceUnit, ViewProfile};
     use libviprs::pvec_convert::{
         CadChoices, LayoutSetError, PdfPlot, PlotSettings, PvecConversion, PvecConvertError,
-        PvecLayoutSet, SheetSkip, apply_choices, cad_manifest, check_layer_state, paper_sheets,
+        PvecLayoutSet, SheetSkip, SupportKind, apply_choices, cad_manifest, check_layer_state,
+        paper_sheets,
     };
     use libviprs::{CancelToken, EngineEvent, EngineObserver};
 
     use crate::operational_error;
     use crate::pipeline::{EXIT_INTERRUPTED, install_sigint};
-    use crate::plot_defaults::{Source, describe, device, table, walk};
+    use crate::plot_defaults::{
+        Source, describe, describe_dir, device, pick_dir, stage_images, table, walk,
+    };
     use crate::vector::with_causes;
+
+    /// The xrefs, underlays, fonts and images directories a PVEC conversion reads, picked once and handed to the model
+    /// conversion and to every sheet.
+    fn with_dirs<'a>(
+        mut c: PvecConversion<'a>,
+        [xrefs, underlays, fonts, images]: &[Option<PathBuf>; 4],
+    ) -> PvecConversion<'a> {
+        if let Some(d) = xrefs {
+            c = c.xrefs(d);
+        }
+        if let Some(d) = underlays {
+            c = c.underlays(d);
+        }
+        if let Some(d) = fonts {
+            c = c.fonts(d);
+        }
+        if let Some(d) = images {
+            c = c.images(d);
+        }
+        c
+    }
 
     /// `--progress`: the core's sheet events, as lines on stderr.
     struct Progress;
@@ -361,6 +500,57 @@ mod imp {
             ..PlotSettings::default()
         };
 
+        // The images directory walks the same levels, and says where it came from.
+        // The four support directories are for a PDF plot and a PVEC; a PMTiles plot was refused them above.
+        let dirs = format != Format::Pmtiles;
+        let images_pick = if dirs {
+            pick_dir(
+                PlotDefaultFile::Images,
+                args.images.as_deref(),
+                args.no_defaults,
+            )
+        } else {
+            None
+        };
+        // The xrefs, underlays and fonts directories walk the same levels, and each says where it came from.
+        let [xrefs_pick, underlays_pick, fonts_pick] = [
+            (PlotDefaultFile::Xrefs, args.xrefs.as_deref(), "xrefs"),
+            (
+                PlotDefaultFile::Underlays,
+                args.underlays.as_deref(),
+                "underlays",
+            ),
+            (PlotDefaultFile::Fonts, args.fonts.as_deref(), "fonts"),
+        ]
+        .map(|(which, flag, name)| {
+            let pick = if dirs {
+                pick_dir(which, flag, args.no_defaults)
+            } else {
+                None
+            };
+            if dirs {
+                eprintln!(
+                    "note: {name} directory: {}",
+                    pick.as_ref()
+                        .map_or_else(|| "none".to_owned(), |(_, d)| d.display().to_string())
+                );
+                eprintln!("note: {name} from: {}", describe_dir(which, &pick));
+            }
+            pick
+        });
+        if dirs {
+            eprintln!(
+                "note: images directory: {}",
+                images_pick
+                    .as_ref()
+                    .map_or_else(|| "none".to_owned(), |(_, d)| d.display().to_string())
+            );
+            let mut from = describe_dir(PlotDefaultFile::Images, &images_pick);
+            for (name, file) in &args.image {
+                from.push_str(&format!(", --image {name}={}", file.display()));
+            }
+            eprintln!("note: images from: {from}");
+        }
         // The drawing's layouts and layer states, before anything is created.
         let sheets = match paper_sheets::<AcadrustProvider>(CadSource::Path(&args.drawing)) {
             Ok(sheets) => sheets,
@@ -427,20 +617,120 @@ mod imp {
             }
             operational_error(message)
         };
+        // Neither switch means the core's own default, which differs per output and may change, so the setter is
+        // only called with what was asked for.
+        let hyperlinks = match (args.hyperlinks, args.no_hyperlinks) {
+            (true, _) => Some(true),
+            (_, true) => Some(false),
+            _ => None,
+        };
+        let pvec_dirs = [&xrefs_pick, &underlays_pick, &fonts_pick, &images_pick]
+            .map(|p| p.as_ref().map(|(_, d)| d.clone()));
         let cancel: CancelToken = install_sigint();
         let observer: Option<Arc<dyn EngineObserver>> =
             args.progress.then(|| Arc::new(Progress) as _);
         let deadline = args.deadline.map(Duration::from_secs_f64);
 
         match format {
+            Format::Pdf if args.references => {
+                // The picked directory is read in place, so a path says where the file really is; with
+                // `--image` the staged copies are what the plot would see.
+                let staged = (!args.image.is_empty()).then(|| {
+                    stage_images(images_pick.as_ref().map(|(_, d)| d.as_path()), &args.image)
+                });
+                let mut plot = PdfPlot::new(source, &args.out).ole_previews(args.ole_previews);
+                if let Some(dir) = staged
+                    .as_deref()
+                    .or_else(|| images_pick.as_ref().map(|(_, d)| d.as_path()))
+                {
+                    plot = plot.images(dir);
+                }
+                if let Some((_, d)) = &xrefs_pick {
+                    plot = plot.xrefs(d);
+                }
+                if let Some((_, d)) = &fonts_pick {
+                    plot = plot.fonts(d);
+                }
+                let listed = plot.references();
+                if let Some(dir) = &staged {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                let refs = listed.unwrap_or_else(|e| crate::operational_error(&with_causes(&e)));
+                let kind = |k: SupportKind| match k {
+                    SupportKind::Image => "image",
+                    SupportKind::Xref => "xref",
+                    SupportKind::Font => "font",
+                    SupportKind::BigFont => "big-font",
+                    _ => "other",
+                };
+                if args.json {
+                    let files: Vec<serde_json::Value> = refs
+                        .files
+                        .iter()
+                        .map(|f| {
+                            serde_json::json!({
+                                "kind": kind(f.kind),
+                                "stored": f.stored,
+                                "resolved": f.resolved.as_ref().map(|p| p.display().to_string()),
+                                "error": f.error.as_ref().map(|e| {
+                                    serde_json::json!({ "code": e.code(), "message": e.to_string() })
+                                }),
+                            })
+                        })
+                        .collect();
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "v": 1,
+                            "kind": "plot-references",
+                            "files": files,
+                            "notes": refs.notes,
+                        })
+                    );
+                } else {
+                    for f in &refs.files {
+                        println!("{}  {}", kind(f.kind), f.stored);
+                        match (&f.resolved, &f.error) {
+                            (_, Some(e)) => println!("  refused ({}): {e}", e.code()),
+                            (Some(path), None) => println!("  found: {}", path.display()),
+                            (None, None) => println!("  not found"),
+                        }
+                    }
+                    for note in &refs.notes {
+                        eprintln!("note: {note}");
+                    }
+                }
+                if let Some(e) = refs.first_error() {
+                    operational_error(&format!("{} ({})", with_causes(e), e.code()));
+                }
+            }
             Format::Pdf => {
+                // The image files go through the core's loader into a scratch directory of their own, which is
+                // handed to the plot even when it is empty, so an IMAGE that is not found is named in a note.
+                let staged =
+                    stage_images(images_pick.as_ref().map(|(_, d)| d.as_path()), &args.image);
                 let mut plot = PdfPlot::new(source, &args.out)
+                    .ole_previews(args.ole_previews)
+                    .all_layers(args.all_layers)
+                    .images(&staged)
                     .view_profile(profile)
                     .plot_settings(settings)
                     .layouts(wanted)
                     .texts(true)
                     .fills(true)
                     .cancel(cancel);
+                if let Some(on) = hyperlinks {
+                    plot = plot.hyperlinks(on);
+                }
+                if let Some((_, d)) = &xrefs_pick {
+                    plot = plot.xrefs(d);
+                }
+                if let Some((_, d)) = &underlays_pick {
+                    plot = plot.underlays(d);
+                }
+                if let Some((_, d)) = &fonts_pick {
+                    plot = plot.fonts(d);
+                }
                 if let Some(u) = unit {
                     plot = plot.unit(u);
                 }
@@ -453,7 +743,9 @@ mod imp {
                 if let Some(d) = deadline {
                     plot = plot.deadline(d);
                 }
-                match plot.convert() {
+                let converted = plot.convert();
+                let _ = std::fs::remove_dir_all(&staged);
+                match converted {
                     Ok(out) => {
                         eprintln!("pdf  written  {} ({} pages)", out.file.display(), out.pages);
                         for note in &out.notes {
@@ -461,7 +753,15 @@ mod imp {
                         }
                     }
                     Err(PvecConvertError::Cancelled) => std::process::exit(EXIT_INTERRUPTED),
-                    Err(e) => fail_with(&e, e.code()),
+                    // A support file the core refuses (an xref or underlay too big, outside its directory, a
+                    // swapped file) is named by the `plot-file-*` code of the file, as for --ctb and --pc3.
+                    Err(e) => {
+                        let code = match &e {
+                            PvecConvertError::PlotFile(inner) => inner.code(),
+                            _ => e.code(),
+                        };
+                        fail_with(&e, code)
+                    }
                 }
             }
             Format::Pmtiles => {
@@ -480,6 +780,10 @@ mod imp {
                     .components(StreamSelection::ALL)
                     .annotations(true)
                     .cancel(cancel);
+                c = with_dirs(c, &pvec_dirs);
+                if let Some(on) = hyperlinks {
+                    c = c.hyperlinks(on);
+                }
                 if let Some(u) = unit {
                     c = c.unit(u);
                 }
@@ -500,6 +804,7 @@ mod imp {
                             .to_string_lossy()
                             .into_owned();
                         eprintln!("model  written  {name} ({} entities)", out.written);
+                        crate::pvec_convert::say(&out, "model");
                     }
                     Err(PvecConvertError::Cancelled) => std::process::exit(EXIT_INTERRUPTED),
                     Err(e) => fail(&format!("{} ({})", with_causes(&e), e.code())),
@@ -517,6 +822,10 @@ mod imp {
                             .cancel(cancel.clone());
                         if layer_state {
                             c = c.view_profile(profile.clone());
+                        }
+                        c = with_dirs(c, &pvec_dirs);
+                        if let Some(on) = hyperlinks {
+                            c = c.hyperlinks(on);
                         }
                         if let Some(u) = unit {
                             c = c.unit(u);
@@ -558,6 +867,9 @@ mod imp {
                         ),
                     };
                     eprintln!("{:>3} {}  {status}  {name} {detail}", s.tab_order, s.layout);
+                    if let Ok(o) = &s.outcome {
+                        crate::pvec_convert::say(o, &format!("{:>3} {}", s.tab_order, s.layout));
+                    }
                 }
                 let failed = out.failed().count();
                 if failed > 0 {

@@ -283,6 +283,7 @@ mod with_facade {
             }),
             georeference: None,
             external_id: String::new(),
+            ext: None,
         }
     }
 
@@ -404,6 +405,7 @@ mod with_facade {
             scale,
             georeference: Some(georeference),
             external_id: "survey-17".into(),
+            ext: None,
         }
     }
 

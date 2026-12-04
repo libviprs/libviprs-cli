@@ -5,13 +5,16 @@
 //!
 //! ```text
 //! viprs plot-defaults write DIR [--force]         the built-in .ctb and .pc3, as files, in DIR
-//! viprs plot-defaults set [--ctb F] [--pc3 F]     store copies as the default under the config directory
+//! viprs plot-defaults set [--ctb F] [--pc3 F] [--images DIR] [--xrefs DIR] [--underlays DIR] [--fonts DIR]   store copies (a directory by its path) as the default
 //! viprs plot-defaults show [--json]               the directory, and per file the level it comes from
-//! viprs plot-defaults clear [--ctb] [--pc3]       remove the stored default (both without a flag)
+//! viprs plot-defaults clear [--ctb] [--pc3] [--images] [--xrefs] [--underlays] [--fonts]   remove the stored default (all of them without a flag)
 //! ```
 //!
 //! The precedence is walked per file and independently: the flag (`--ctb`, `--pc3`), then the variable
-//! (`LIBVIPRS_PLOT_CTB`, `LIBVIPRS_PLOT_PC3`), then the stored default, then the built-in. `--no-defaults`
+//! (`LIBVIPRS_PLOT_CTB`, `LIBVIPRS_PLOT_PC3`), then the stored default, then the built-in. The image files a DWG names
+//! walk the same levels (`--images`, `LIBVIPRS_PLOT_IMAGES`, the stored directory, none), libviprs-cli#166, and so do the xrefs and
+//! underlays directories (`--xrefs`, `LIBVIPRS_PLOT_XREFS`, `--underlays`, `LIBVIPRS_PLOT_UNDERLAYS`, libviprs-cli#167; `--xrefs none` and
+//! `--underlays none` switch a stored one off for one run), and the fonts directory too (`--fonts`, `LIBVIPRS_PLOT_FONTS`, libviprs-cli#176). `--no-defaults`
 //! skips the variable and the stored default and never the flag; `--ctb none` is its own answer for the
 //! table (the objects' own colours and widths). The core has two levels of its own (what the caller set,
 //! else the built-in); this is the caller that walks the other two (libviprs#1670, decisions 5 to 8).
@@ -62,6 +65,19 @@ enum Verb {
         /// The plotter config (a .pc3, JSON) to store.
         #[arg(long, value_name = "FILE")]
         pc3: Option<PathBuf>,
+        /// The directory the image files of a DWG are read from. It is stored as its absolute path, after every
+        /// image file in it has been checked the way a plot reads it.
+        #[arg(long, value_name = "DIR")]
+        images: Option<PathBuf>,
+        /// The directory the xrefs of a DWG are looked up in, stored as its absolute path.
+        #[arg(long, value_name = "DIR")]
+        xrefs: Option<PathBuf>,
+        /// The directory the underlays of a DWG are looked up in, stored as its absolute path.
+        #[arg(long, value_name = "DIR")]
+        underlays: Option<PathBuf>,
+        /// The directory the fonts a DWG's text styles name are read from, stored as its absolute path.
+        #[arg(long, value_name = "DIR")]
+        fonts: Option<PathBuf>,
     },
     /// Print the config directory and, per file, where a plot would take it from: the flag, the
     /// variable, the stored default or the built-in. The flags are the ones viprs plot has.
@@ -75,6 +91,18 @@ enum Verb {
         /// Show the walk as if plotted with this plotter config.
         #[arg(long, value_name = "FILE")]
         pc3: Option<PathBuf>,
+        /// Show the walk as if plotted with this images directory.
+        #[arg(long, value_name = "DIR")]
+        images: Option<PathBuf>,
+        /// Show the walk as if plotted with this xrefs directory (none for no directory).
+        #[arg(long, value_name = "DIR")]
+        xrefs: Option<PathBuf>,
+        /// Show the walk as if plotted with this underlays directory (none for no directory).
+        #[arg(long, value_name = "DIR")]
+        underlays: Option<PathBuf>,
+        /// Show the walk as if plotted with this fonts directory (none for no directory).
+        #[arg(long, value_name = "DIR")]
+        fonts: Option<PathBuf>,
         /// Skip the variables and the stored default.
         #[arg(long)]
         no_defaults: bool,
@@ -87,6 +115,18 @@ enum Verb {
         /// Only the stored plotter config.
         #[arg(long)]
         pc3: bool,
+        /// Only the stored images directory.
+        #[arg(long)]
+        images: bool,
+        /// Only the stored xrefs directory.
+        #[arg(long)]
+        xrefs: bool,
+        /// Only the stored underlays directory.
+        #[arg(long)]
+        underlays: bool,
+        /// Only the stored fonts directory.
+        #[arg(long)]
+        fonts: bool,
     },
 }
 
@@ -94,11 +134,15 @@ pub(crate) fn run(args: PlotDefaultsArgs) {
     if let Verb::Set {
         ctb: None,
         pc3: None,
+        images: None,
+        xrefs: None,
+        underlays: None,
+        fonts: None,
     } = &args.verb
     {
         usage_error(
             "set needs a file to store",
-            "give --ctb FILE, --pc3 FILE or both",
+            "give --ctb FILE, --pc3 FILE, --images DIR, --xrefs DIR, --underlays DIR, --fonts DIR or any of them",
         );
     }
     #[cfg(feature = "pvec-convert")]
@@ -135,7 +179,7 @@ pub(crate) struct Pick {
 }
 
 #[cfg(feature = "pvec-convert")]
-pub(crate) use imp::{describe, device, table, walk};
+pub(crate) use imp::{describe, describe_dir, device, pick_dir, stage_images, table, walk};
 
 #[cfg(feature = "pvec-convert")]
 mod imp {
@@ -151,6 +195,7 @@ mod imp {
         MAX_PLOT_FILE_BYTES, Pc3File, PlotDevice, PlotStyleTable, default_pc3, default_plot_style,
         load_pc3, load_plot_style,
     };
+    use libviprs::cad::plot_files::{MAX_PLOT_IMAGE_BYTES, PlotImageBudget};
 
     use crate::operational_error;
 
@@ -174,6 +219,11 @@ mod imp {
         match which {
             PlotDefaultFile::Ctb => "default.ctb",
             PlotDefaultFile::Pc3 => "default.pc3",
+            PlotDefaultFile::Images => "images.dir",
+            PlotDefaultFile::Xrefs => "xrefs.dir",
+            PlotDefaultFile::Underlays => "underlays.dir",
+            PlotDefaultFile::Fonts => "fonts.dir",
+            _ => unreachable!("the CLI only asks for the .ctb, .pc3 and directory defaults"),
         }
     }
 
@@ -181,6 +231,11 @@ mod imp {
         match which {
             PlotDefaultFile::Ctb => "LIBVIPRS_PLOT_CTB",
             PlotDefaultFile::Pc3 => "LIBVIPRS_PLOT_PC3",
+            PlotDefaultFile::Images => "LIBVIPRS_PLOT_IMAGES",
+            PlotDefaultFile::Xrefs => "LIBVIPRS_PLOT_XREFS",
+            PlotDefaultFile::Underlays => "LIBVIPRS_PLOT_UNDERLAYS",
+            PlotDefaultFile::Fonts => "LIBVIPRS_PLOT_FONTS",
+            _ => unreachable!("the CLI only asks for the .ctb, .pc3 and directory defaults"),
         }
     }
 
@@ -189,11 +244,24 @@ mod imp {
         match (source, which) {
             (Source::Flag(p), PlotDefaultFile::Ctb) => format!("--ctb {}", p.display()),
             (Source::Flag(p), PlotDefaultFile::Pc3) => format!("--pc3 {}", p.display()),
+            (Source::Flag(p), PlotDefaultFile::Images) => format!("--images {}", p.display()),
+            (Source::Flag(p), PlotDefaultFile::Xrefs) => format!("--xrefs {}", p.display()),
+            (Source::Flag(p), PlotDefaultFile::Underlays) => format!("--underlays {}", p.display()),
+            (Source::Flag(p), PlotDefaultFile::Fonts) => format!("--fonts {}", p.display()),
             (Source::Env(var, p), _) => format!("{var} {}", p.display()),
             (Source::Stored(p), _) => format!("stored default {}", p.display()),
             (Source::BuiltIn, PlotDefaultFile::Ctb) => "built-in monochrome".to_owned(),
             (Source::BuiltIn, PlotDefaultFile::Pc3) => "built-in PDF".to_owned(),
+            (
+                Source::BuiltIn | Source::None,
+                PlotDefaultFile::Images
+                | PlotDefaultFile::Xrefs
+                | PlotDefaultFile::Underlays
+                | PlotDefaultFile::Fonts,
+            ) => "none".to_owned(),
             (Source::None, _) => "none, the objects' own colours and widths".to_owned(),
+            (Source::Flag(p), _) => p.display().to_string(),
+            (Source::BuiltIn, _) => "none".to_owned(),
         }
     }
 
@@ -257,6 +325,137 @@ mod imp {
         }
     }
 
+    /// One line for a directory pick (images, xrefs, underlays or fonts), as `show` and `plot` both print it.
+    pub(crate) fn describe_dir(which: PlotDefaultFile, pick: &Option<(Source, PathBuf)>) -> String {
+        match pick {
+            Some((Source::Stored(file), dir)) => {
+                format!("stored default {} ({})", file.display(), dir.display())
+            }
+            Some((source, _)) => describe(which, source),
+            None => "none".to_owned(),
+        }
+    }
+
+    /// A directory kind (images, xrefs, underlays or fonts): the flag, then (unless `no_defaults`) its variable, then the
+    /// stored default, then none. A directory a level names that is not there is an error and the walk does not go
+    /// on, as for the files (libviprs-cli#166). `none` as the flag of the xrefs, underlays or fonts is no directory for
+    /// the run, whatever is stored (libviprs-cli#167).
+    pub(crate) fn pick_dir(
+        which: PlotDefaultFile,
+        flag: Option<&Path>,
+        no_defaults: bool,
+    ) -> Option<(Source, PathBuf)> {
+        let checked = |source: Source, dir: PathBuf| {
+            if !dir.is_dir() {
+                operational_error(&format!(
+                    "{}: {} is not a directory",
+                    describe(which, &source),
+                    dir.display()
+                ));
+            }
+            Some((source, dir))
+        };
+        if let Some(dir) = flag {
+            if which != PlotDefaultFile::Images && dir == Path::new("none") {
+                return None;
+            }
+            return checked(Source::Flag(dir.to_owned()), dir.to_owned());
+        }
+        if no_defaults {
+            return None;
+        }
+        let var = variable(which);
+        if let Some(value) = std::env::var_os(var).filter(|v| !v.is_empty()) {
+            let dir = PathBuf::from(value);
+            return checked(Source::Env(var, dir.clone()), dir);
+        }
+        let config = config_dir()?;
+        match plot_defaults::load(&config, which) {
+            Ok(Some(bytes)) => {
+                let file = config.join("plot").join(stored_name(which));
+                let dir = PathBuf::from(String::from_utf8_lossy(&bytes).into_owned());
+                checked(Source::Stored(file), dir)
+            }
+            Ok(None) => None,
+            Err(e) => operational_error(&format!("{e} ({})", e.code())),
+        }
+    }
+
+    /// The most files that are looked at in one images directory.
+    const MAX_IMAGE_FILES: usize = 4096;
+
+    /// A private scratch directory holding the image files of a plot, each read through the core's bounded
+    /// loader: every image file of `dir` (by extension), then each `NAME=FILE` of `files` under its NAME,
+    /// replacing a file of `dir` of that name with the case ignored. A file the loader refuses ends the run
+    /// with exit 1 and the core's code, and the scratch directory is gone before it does.
+    pub(crate) fn stage_images(dir: Option<&Path>, files: &[(String, PathBuf)]) -> PathBuf {
+        let scratch = scratch_dir();
+        let refuse = |message: String| -> ! {
+            let _ = fs::remove_dir_all(&scratch);
+            operational_error(&message)
+        };
+        let mut budget = PlotImageBudget::new();
+        let mut put = |name: &str, path: &Path| {
+            let label = path.display();
+            let mut bytes = Vec::new();
+            let read = fs::File::open(path).and_then(|f| {
+                f.take(MAX_PLOT_IMAGE_BYTES as u64 + 1)
+                    .read_to_end(&mut bytes)
+            });
+            if let Err(e) = read {
+                refuse(format!("cannot read {label}: {e}"));
+            }
+            if let Err(e) = budget.load(&bytes) {
+                refuse(format!("{label}: {e} ({})", e.code()));
+            }
+            // A name that is already staged under another case goes, so the later file wins.
+            if let Ok(staged) = fs::read_dir(&scratch) {
+                for e in staged.filter_map(Result::ok) {
+                    if e.file_name().to_string_lossy().eq_ignore_ascii_case(name) {
+                        let _ = fs::remove_file(e.path());
+                    }
+                }
+            }
+            if let Err(e) = fs::write(scratch.join(name), &bytes) {
+                refuse(format!("cannot stage {label}: {e}"));
+            }
+        };
+        if let Some(dir) = dir {
+            let mut found: Vec<(String, PathBuf)> = fs::read_dir(dir)
+                .unwrap_or_else(|e| {
+                    refuse(format!("cannot read {}: {e}", dir.display()));
+                })
+                .filter_map(Result::ok)
+                .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+                .filter_map(|e| {
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    let ext = Path::new(&name)
+                        .extension()?
+                        .to_string_lossy()
+                        .to_ascii_lowercase();
+                    ["png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp"]
+                        .contains(&ext.as_str())
+                        .then(|| (name, e.path()))
+                })
+                .collect();
+            found.sort();
+            if found.len() > MAX_IMAGE_FILES {
+                refuse(format!(
+                    "{} holds {} image files, over the {MAX_IMAGE_FILES} a plot reads",
+                    dir.display(),
+                    found.len()
+                ));
+            }
+            for (name, path) in &found {
+                put(name, path);
+            }
+        }
+        for (name, path) in files {
+            put(name, path);
+        }
+        scratch
+    }
+
     /// Walks both files: the table, then the plotter config.
     pub(crate) fn walk(ctb: Option<&Path>, pc3: Option<&Path>, no_defaults: bool) -> (Pick, Pick) {
         (
@@ -313,14 +512,63 @@ mod imp {
     pub(super) fn run(verb: Verb) {
         match verb {
             Verb::Write { dir, force } => write(&dir, force),
-            Verb::Set { ctb, pc3 } => set(ctb.as_deref(), pc3.as_deref()),
+            Verb::Set {
+                ctb,
+                pc3,
+                images,
+                xrefs,
+                underlays,
+                fonts,
+            } => set(
+                ctb.as_deref(),
+                pc3.as_deref(),
+                [
+                    (PlotDefaultFile::Images, "--images", images.as_deref()),
+                    (PlotDefaultFile::Xrefs, "--xrefs", xrefs.as_deref()),
+                    (
+                        PlotDefaultFile::Underlays,
+                        "--underlays",
+                        underlays.as_deref(),
+                    ),
+                    (PlotDefaultFile::Fonts, "--fonts", fonts.as_deref()),
+                ],
+            ),
             Verb::Show {
                 json,
                 ctb,
                 pc3,
+                images,
+                xrefs,
+                underlays,
+                fonts,
                 no_defaults,
-            } => show(json, ctb.as_deref(), pc3.as_deref(), no_defaults),
-            Verb::Clear { ctb, pc3 } => clear(ctb, pc3),
+            } => show(
+                json,
+                ctb.as_deref(),
+                pc3.as_deref(),
+                [
+                    (PlotDefaultFile::Images, images.as_deref()),
+                    (PlotDefaultFile::Xrefs, xrefs.as_deref()),
+                    (PlotDefaultFile::Underlays, underlays.as_deref()),
+                    (PlotDefaultFile::Fonts, fonts.as_deref()),
+                ],
+                no_defaults,
+            ),
+            Verb::Clear {
+                ctb,
+                pc3,
+                images,
+                xrefs,
+                underlays,
+                fonts,
+            } => clear([
+                (PlotDefaultFile::Ctb, ctb),
+                (PlotDefaultFile::Pc3, pc3),
+                (PlotDefaultFile::Images, images),
+                (PlotDefaultFile::Xrefs, xrefs),
+                (PlotDefaultFile::Underlays, underlays),
+                (PlotDefaultFile::Fonts, fonts),
+            ]),
         }
     }
 
@@ -385,9 +633,13 @@ mod imp {
 
     /// `set`: both files are read and run through the core's checks in a scratch directory first, so a
     /// refusal of either stores neither.
-    fn set(ctb: Option<&Path>, pc3: Option<&Path>) {
+    fn set(
+        ctb: Option<&Path>,
+        pc3: Option<&Path>,
+        dirs: [(PlotDefaultFile, &str, Option<&Path>); 4],
+    ) {
         let dir = config_dir_or_exit();
-        let items: Vec<(PlotDefaultFile, &Path, Vec<u8>)> = [
+        let mut items: Vec<(PlotDefaultFile, &Path, Vec<u8>)> = [
             (PlotDefaultFile::Ctb, ctb, "--ctb"),
             (PlotDefaultFile::Pc3, pc3, "--pc3"),
         ]
@@ -402,6 +654,25 @@ mod imp {
             })
         })
         .collect();
+        // A directory is stored by its absolute path. The images in it have been through the loader a plot
+        // reads them with first; the xrefs, underlays and fonts are read (and bounded) by the core when a plot uses them.
+        for (which, flag, dir) in dirs {
+            let Some(d) = dir else { continue };
+            let absolute = fs::canonicalize(d)
+                .ok()
+                .filter(|p| p.is_dir())
+                .unwrap_or_else(|| {
+                    operational_error(&format!("{flag} {}: not a directory", d.display()))
+                });
+            if which == PlotDefaultFile::Images {
+                let _ = fs::remove_dir_all(stage_images(Some(&absolute), &[]));
+            }
+            items.push((
+                which,
+                d,
+                absolute.to_string_lossy().into_owned().into_bytes(),
+            ));
+        }
         let check = scratch_dir();
         let refused = items.iter().find_map(|(which, path, bytes)| {
             plot_defaults::store(&check, *which, bytes)
@@ -449,9 +720,27 @@ mod imp {
         operational_error("cannot find an unused scratch directory name")
     }
 
+    /// The name a directory kind goes by in `show` and in the plot's notes.
+    pub(crate) fn json_key(which: PlotDefaultFile) -> &'static str {
+        match which {
+            PlotDefaultFile::Images => "images",
+            PlotDefaultFile::Xrefs => "xrefs",
+            PlotDefaultFile::Underlays => "underlays",
+            PlotDefaultFile::Fonts => "fonts",
+            _ => unreachable!("only the directory kinds have a name"),
+        }
+    }
+
     /// `show`: the walk, with each file loaded the way a plot would load it.
-    fn show(json: bool, ctb: Option<&Path>, pc3: Option<&Path>, no_defaults: bool) {
+    fn show(
+        json: bool,
+        ctb: Option<&Path>,
+        pc3: Option<&Path>,
+        dirs: [(PlotDefaultFile, Option<&Path>); 4],
+        no_defaults: bool,
+    ) {
         let (ctb_pick, pc3_pick) = walk(ctb, pc3, no_defaults);
+        let dir_picks = dirs.map(|(which, flag)| (which, pick_dir(which, flag, no_defaults)));
         let _ = table(&ctb_pick);
         let _ = device(&pc3_pick);
         let dir = config_dir();
@@ -469,11 +758,20 @@ mod imp {
             Source::BuiltIn | Source::None => serde_json::Value::Null,
         };
         if json {
-            let body = serde_json::json!({
+            let mut body = serde_json::json!({
                 "config_dir": dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
                 "ctb": { "source": name(&ctb_pick.source), "path": path(&ctb_pick.source) },
                 "pc3": { "source": name(&pc3_pick.source), "path": path(&pc3_pick.source) },
             });
+            for (which, pick) in &dir_picks {
+                body[json_key(*which)] = match pick {
+                    Some((source, dir)) => serde_json::json!({
+                        "source": name(source),
+                        "path": dir.to_string_lossy(),
+                    }),
+                    None => serde_json::json!({ "source": "none", "path": null }),
+                };
+            }
             println!("{body:#}");
             return;
         }
@@ -491,16 +789,23 @@ mod imp {
             "plotter config: {}",
             describe(PlotDefaultFile::Pc3, &pc3_pick.source)
         );
+        for (which, pick) in &dir_picks {
+            println!(
+                "{} directory: {}",
+                json_key(*which),
+                describe_dir(*which, pick)
+            );
+        }
     }
 
     /// `clear`: what was stored goes, what the user gave to `set` stays.
-    fn clear(ctb: bool, pc3: bool) {
+    fn clear(asked: [(PlotDefaultFile, bool); 6]) {
         let dir = config_dir_or_exit();
-        let which: Vec<PlotDefaultFile> = match (ctb, pc3) {
-            (true, false) => vec![PlotDefaultFile::Ctb],
-            (false, true) => vec![PlotDefaultFile::Pc3],
-            _ => vec![PlotDefaultFile::Ctb, PlotDefaultFile::Pc3],
-        };
+        let all = !asked.iter().any(|(_, a)| *a);
+        let which: Vec<PlotDefaultFile> = asked
+            .into_iter()
+            .filter_map(|(w, asked)| (all || asked).then_some(w))
+            .collect();
         let mut removed = 0;
         for w in which {
             match plot_defaults::clear(&dir, w) {

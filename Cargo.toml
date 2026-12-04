@@ -118,23 +118,23 @@ ctrlc = "3"
 # Pinned by rev; never from a registry. The core's own
 # default features are off here, so `dwg-acadrust` above is what turns the
 # default reader on, the way `pdfium` does for PDFium.
-libviprs = { git = "https://github.com/libviprs/libviprs", rev = "2eec3ab76f370b00610e91777344001adddb2a2f", default-features = false }
+libviprs = { git = "https://github.com/libviprs/libviprs", rev = "7dad31bd659760a9799cc3e0293c045e9aa29272", default-features = false }
 # PVec's facade and capability registry, for `viprs pyramid --storage pvec`, `viprs pmtiles
 # to-pvec` and `viprs pvec rasters` (libviprs-cli#130). The revision is the one the core pins
 # (`pvec-facade` in libviprs's own Cargo.toml), so both name one `PvecWriter`; moving it means
 # moving the core's first. PVec is public, so these are plain git dependencies, and the
 # `pvec-raster` feature that enables them is a default one (libviprs-cli#134).
-pvec-facade = { package = "pvec", git = "https://github.com/libviprs/pvec", rev = "e1a768ba53b0fc4d530fc8b528c04159299c6f10", features = ["unstable-stream"], optional = true }
-pvec-capabilities = { git = "https://github.com/libviprs/pvec", rev = "e1a768ba53b0fc4d530fc8b528c04159299c6f10", optional = true }
+pvec-facade = { package = "pvec", git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0", features = ["unstable-stream"], optional = true }
+pvec-capabilities = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0", optional = true }
 # `viprs pvec validate` (libviprs-cli#148) gives PVec's own verdict, which is the container's
 # validation (structure, limits, block checksums, the artifact digest, each raster's tiles) and the
 # calibration's CAL-11 residual check. The facade exposes neither, so these two name the crates
 # that do. Same revision as the facade, and both were already in the lock through it.
-pvec-container = { git = "https://github.com/libviprs/pvec", rev = "e1a768ba53b0fc4d530fc8b528c04159299c6f10", optional = true }
-pvec-components = { git = "https://github.com/libviprs/pvec", rev = "e1a768ba53b0fc4d530fc8b528c04159299c6f10", optional = true }
+pvec-container = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0", optional = true }
+pvec-components = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0", optional = true }
 # `viprs pvec export` (libviprs-cli#154): the GML, GeoPackage, vector tile, PMTiles and STEP writers and the
 # fidelity report. Same revision as the facade, so the curves the facade reads are the type these write.
-pvec-interchange = { git = "https://github.com/libviprs/pvec", rev = "e1a768ba53b0fc4d530fc8b528c04159299c6f10", optional = true }
+pvec-interchange = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0", optional = true }
 serde_json = { version = "1", features = ["preserve_order"] }
 tracing = { version = "0.1", optional = true }
 tracing-subscriber = { version = "0.3", optional = true, features = ["env-filter", "fmt"] }
@@ -143,7 +143,7 @@ tracing-subscriber = { version = "0.3", optional = true, features = ["env-filter
 # `tests/cli_plot_157.rs` writes its model-space drawing with acadrust, the same fork at the same revision
 # the core pins, and reads the plotted PDFs with lopdf and builds a CTB that inflates past the bound with
 # flate2: no real drawing is committed, every file is made in the test (libviprs-cli#157).
-acadrust = { git = "https://github.com/libviprs/acadrust", rev = "ceccd10e2a875138034664e61af3b8c7ce9408ff", version = "0.6.8" }
+acadrust = { git = "https://github.com/libviprs/acadrust", rev = "38082496848990b5188c09e5c9c2a820ed95c6bd", version = "0.6.8" }
 flate2 = "1"
 lopdf = "0.36"
 # The independent checks of `viprs pvec export` (libviprs-cli#154): a real SQLite opens the GeoPackage and an
@@ -152,10 +152,10 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 roxmltree = "0.21"
 # The tests build the drawings the raster joins; the facade does not re-export the curve
 # constructors. Same revision as the facade above.
-pvec-geometry = { git = "https://github.com/libviprs/pvec", rev = "e1a768ba53b0fc4d530fc8b528c04159299c6f10" }
+pvec-geometry = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0" }
 # PVec's own validator, the oracle `pvec validate` is held to (libviprs-cli#148): the `pvec`
 # command line tool's library half, called from the tests and never from viprs, so the verdict
 # the tests compare against is PVec's code and not a copy of viprs's calls.
-pvec-conformance = { git = "https://github.com/libviprs/pvec", rev = "e1a768ba53b0fc4d530fc8b528c04159299c6f10" }
+pvec-conformance = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0" }
 # PVec's hostile raster corpus: a file whose only fault is a tile the reader refuses.
-pvec-testkit = { git = "https://github.com/libviprs/pvec", rev = "e1a768ba53b0fc4d530fc8b528c04159299c6f10" }
+pvec-testkit = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0" }

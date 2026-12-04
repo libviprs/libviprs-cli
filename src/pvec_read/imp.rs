@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use pvec_capabilities::Registry;
-use pvec_components::check_residual;
+use pvec_components::{BackgroundFillStream, EntityLinkStream, check_residual};
 use pvec_container::integrity::DigestStatus;
 use pvec_container::source::MemorySource;
 use pvec_container::{ContainerReader, ReadError, ReaderConfig};
@@ -99,6 +99,26 @@ pub(crate) fn info(file: &Path, as_json: bool) {
         .raster_placements()
         .unwrap_or_else(|e| refused(file, "raster stream", &e))
         .len();
+    // Capabilities 27 and 28 (libviprs-cli#172): how many hatches are painted as the background, and
+    // the links, in file order. A stream that does not decode is a refusal naming it.
+    let background_fills: usize = streams
+        .iter()
+        .filter(|s| s.capability == BackgroundFillStream::CAPABILITY)
+        .map(|s| BackgroundFillStream::decode(&s.payload))
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap_or_else(|e| refused(file, "background_fill stream", &e))
+        .iter()
+        .map(|b| b.hatches.len())
+        .sum();
+    let links: Vec<_> = streams
+        .iter()
+        .filter(|s| s.capability == EntityLinkStream::CAPABILITY)
+        .map(|s| EntityLinkStream::decode(&s.payload))
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap_or_else(|e| refused(file, "entity_link stream", &e))
+        .into_iter()
+        .flat_map(|t| t.links)
+        .collect();
     let calibration = reader
         .calibration()
         .unwrap_or_else(|e| refused(file, "calibration", &e));
@@ -190,6 +210,15 @@ pub(crate) fn info(file: &Path, as_json: bool) {
                 "skipped": skipped,
                 "layers": layers,
                 "text_records": texts,
+                "background_fills": background_fills,
+                "links": links
+                    .iter()
+                    .map(|l| json!({
+                        "entity": l.entity.index(),
+                        "uri": l.uri,
+                        "description": l.description,
+                    }))
+                    .collect::<Vec<Value>>(),
                 "rasters": rasters,
                 "spatial_index": spatial_index,
                 "scale": scale,
@@ -249,6 +278,20 @@ pub(crate) fn info(file: &Path, as_json: bool) {
         println!("Layers: {}", layers.join(", "));
     }
     println!("Text records: {texts}");
+    println!("Background fills: {background_fills}");
+    println!("Links: {}", links.len());
+    for l in &links {
+        if l.description.is_empty() {
+            println!("  entity {}: {}", l.entity.index(), l.uri);
+        } else {
+            println!(
+                "  entity {}: {} ({})",
+                l.entity.index(),
+                l.uri,
+                l.description
+            );
+        }
+    }
     println!("Rasters: {rasters}");
     println!(
         "Spatial index: {}",
@@ -361,6 +404,12 @@ pub(crate) fn validate(file: &Path, as_json: bool) {
                     c if c == HatchStream::CAPABILITY => HatchStream::decode(&s.payload).map(drop),
                     c if c == ProvenanceStream::CAPABILITY => {
                         ProvenanceStream::decode(&s.payload).map(drop)
+                    }
+                    c if c == BackgroundFillStream::CAPABILITY => {
+                        BackgroundFillStream::decode(&s.payload).map(drop)
+                    }
+                    c if c == EntityLinkStream::CAPABILITY => {
+                        EntityLinkStream::decode(&s.payload).map(drop)
                     }
                     _ => Ok(()),
                 };
@@ -509,8 +558,8 @@ pub(crate) fn calibrate(args: &CalibrateArgs) {
             chain(&e)
         ))
     });
-    let (georeference, external_id) = current
-        .map(|c| (c.georeference, c.external_id))
+    let (georeference, external_id, ext) = current
+        .map(|c| (c.georeference, c.external_id, c.ext))
         .unwrap_or_default();
     let claim = |metres_per_source_unit, provenance| ScaleClaim {
         metres_per_source_unit,
@@ -553,13 +602,17 @@ pub(crate) fn calibrate(args: &CalibrateArgs) {
         )
     });
     // A calibration with no record cannot be stored (CAL-09), so the external id goes with the last one.
-    let dropped_id = (scale.is_none() && georeference.is_none() && !external_id.is_empty())
-        .then(|| external_id.clone());
-    let calibration = (scale.is_some() || georeference.is_some()).then_some(Calibration {
-        scale,
-        georeference,
-        external_id,
-    });
+    let dropped_id =
+        (scale.is_none() && georeference.is_none() && ext.is_none() && !external_id.is_empty())
+            .then(|| external_id.clone());
+    // The typed points, datums and plan level of pvec#322 stay as they were, like the georeference.
+    let calibration =
+        (scale.is_some() || georeference.is_some() || ext.is_some()).then_some(Calibration {
+            scale,
+            georeference,
+            external_id,
+            ext,
+        });
     recalibrate_file(file, calibration.as_ref()).unwrap_or_else(|e| {
         operational_error(&format!("calibrating {}: {}", file.display(), chain(&e)))
     });
