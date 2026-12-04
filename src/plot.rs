@@ -156,7 +156,8 @@ pub(crate) struct PlotArgs {
     no_hyperlinks: bool,
 
     /// List every file the drawing names (its images and external references) with the path it stores, where the
-    /// lookup found it under `--images` and what the loader says of it, and write nothing. A file the loader
+    /// lookup found it under `--images`, `--xrefs` or `--fonts` (walked like a plot walks them) and what the loader
+    /// says of it, and write nothing. Underlays are not in the list. A file the loader
     /// refuses is exit 1 with the core's code. A PDF plot only.
     #[arg(long)]
     references: bool,
@@ -593,6 +594,9 @@ mod imp {
                     .or_else(|| images_pick.as_ref().map(|(_, d)| d.as_path()))
                 {
                     plot = plot.images(dir);
+                }
+                if let Some((_, d)) = &xrefs_pick {
+                    plot = plot.xrefs(d);
                 }
                 if let Some((_, d)) = &fonts_pick {
                     plot = plot.fonts(d);
