@@ -82,7 +82,11 @@ fn setup(tag: &str) -> PathBuf {
         SHEET,
     )
     .expect("insert");
-    fs::write(dir.join("plan.dwg"), DwgWriter::write_to_vec(&doc).expect("write")).unwrap();
+    fs::write(
+        dir.join("plan.dwg"),
+        DwgWriter::write_to_vec(&doc).expect("write"),
+    )
+    .unwrap();
     dir
 }
 
@@ -91,19 +95,33 @@ fn put_xref(dir: &Path) {
     let mut doc = CadDocument::new();
     let line = Line::from_coords(0.0, 0.0, 0.0, 5.0, 0.0, 0.0);
     doc.add_entity(EntityType::Line(line)).expect("line");
-    fs::write(dir.join("xrefs/core.dwg"), DwgWriter::write_to_vec(&doc).expect("write")).unwrap();
+    fs::write(
+        dir.join("xrefs/core.dwg"),
+        DwgWriter::write_to_vec(&doc).expect("write"),
+    )
+    .unwrap();
 }
 
 fn refs(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> Output {
     let dwg = dir.join("plan.dwg");
     let pdf = dir.join("out.pdf");
-    let mut args = vec!["plot", s(&dwg), s(&pdf), "--unit", "mm", "--ctb", "none", "--references"];
+    let mut args = vec![
+        "plot",
+        s(&dwg),
+        s(&pdf),
+        "--unit",
+        "mm",
+        "--ctb",
+        "none",
+        "--references",
+    ];
     args.extend(extra);
     go(&args, env)
 }
 
 fn xref_row(out: &Output) -> Value {
-    let v: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", stdout(out)));
+    let v: Value =
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", stdout(out)));
     v["files"]
         .as_array()
         .expect("files")
@@ -122,7 +140,12 @@ fn xrefs_dir_finds_the_xref_by_its_file_name() {
     assert_eq!(code(&out), 0, "{}", stderr(&out));
     let row = xref_row(&out);
     assert_eq!(row["stored"], "C:\\Projects\\X\\xrefs\\core.dwg");
-    assert!(row["resolved"].as_str().is_some_and(|p| p.ends_with("core.dwg")), "{row}");
+    assert!(
+        row["resolved"]
+            .as_str()
+            .is_some_and(|p| p.ends_with("core.dwg")),
+        "{row}"
+    );
     assert_eq!(row["error"], Value::Null, "{row}");
 }
 
@@ -134,7 +157,10 @@ fn the_line_form_says_found() {
     let out = refs(&dir, &["--xrefs", s(&d)], &[]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
     let text = stdout(&out);
-    assert!(text.contains("xref  C:\\Projects\\X\\xrefs\\core.dwg\n  found: "), "{text}");
+    assert!(
+        text.contains("xref  C:\\Projects\\X\\xrefs\\core.dwg\n  found: "),
+        "{text}"
+    );
 }
 
 #[test]
