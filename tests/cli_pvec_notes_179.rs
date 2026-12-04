@@ -21,7 +21,13 @@ const SHEET: &str = "Sheet A";
 fn go(args: &[&str]) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_viprs"));
     cmd.args(args);
-    for var in ["LIBVIPRS_CONFIG_DIR", "LIBVIPRS_PLOT_CTB", "LIBVIPRS_PLOT_PC3", "XDG_CONFIG_HOME", "APPDATA"] {
+    for var in [
+        "LIBVIPRS_CONFIG_DIR",
+        "LIBVIPRS_PLOT_CTB",
+        "LIBVIPRS_PLOT_PC3",
+        "XDG_CONFIG_HOME",
+        "APPDATA",
+    ] {
         cmd.env_remove(var);
     }
     cmd.env("HOME", "/nonexistent-viprs-179-home");
@@ -98,13 +104,22 @@ fn drawing(dir: &Path, geo: Option<GeoData>) -> PathBuf {
     l.plot_scale_denominator = 1.0;
     l.plot_rotation = 0;
     l.plot_flags.print_lineweights = true;
-    let line = || EntityType::Line(Line::from_points(Vector3::new(0.0, 0.0, 0.0), Vector3::new(300.0, 100.0, 0.0)));
+    let line = || {
+        EntityType::Line(Line::from_points(
+            Vector3::new(0.0, 0.0, 0.0),
+            Vector3::new(300.0, 100.0, 0.0),
+        ))
+    };
     doc.add_entity(line()).expect("line");
     doc.add_entity_to_layout(line(), SHEET).expect("line");
     if let Some(mut g) = geo {
         g.handle = doc.allocate_handle();
         g.owner = doc.allocate_handle();
-        g.host_block = doc.block_records.get("*Model_Space").map(|b| b.handle).unwrap_or_default();
+        g.host_block = doc
+            .block_records
+            .get("*Model_Space")
+            .map(|b| b.handle)
+            .unwrap_or_default();
         let h = g.handle;
         doc.objects.insert(h, ObjectType::GeoData(g));
     }
@@ -121,7 +136,16 @@ fn model_runs(dir: &Path, extra: &[&str]) -> [Output; 2] {
     convert.extend(extra);
     [
         go(&convert),
-        go(&["plot", s(&dwg), s(&b), "--format", "pvec", "--model", "--unit", "m"]),
+        go(&[
+            "plot",
+            s(&dwg),
+            s(&b),
+            "--format",
+            "pvec",
+            "--model",
+            "--unit",
+            "m",
+        ]),
     ]
 }
 
@@ -129,8 +153,27 @@ fn sheet_runs(dir: &Path) -> [Output; 2] {
     let dwg = dir.join("plan.dwg");
     let (a, b) = (dir.join("convert"), dir.join("plot"));
     [
-        go(&["pvec", "convert", s(&dwg), s(&a), "--layout", SHEET, "--unit", "mm"]),
-        go(&["plot", s(&dwg), s(&b), "--format", "pvec", "--layout", SHEET, "--unit", "mm"]),
+        go(&[
+            "pvec",
+            "convert",
+            s(&dwg),
+            s(&a),
+            "--layout",
+            SHEET,
+            "--unit",
+            "mm",
+        ]),
+        go(&[
+            "plot",
+            s(&dwg),
+            s(&b),
+            "--format",
+            "pvec",
+            "--layout",
+            SHEET,
+            "--unit",
+            "mm",
+        ]),
     ]
 }
 
@@ -141,8 +184,14 @@ fn a_model_conversion_says_the_geodata_became_the_georeference() {
     for out in model_runs(&dir, &[]) {
         assert_eq!(code(&out), 0, "{}", stderr(&out));
         let err = stderr(&out);
-        assert!(err.contains("georeference: EPSG:32610"), "no georeference line: {err}");
-        assert!(err.contains("GEODATA"), "the line does not say where it came from: {err}");
+        assert!(
+            err.contains("georeference: EPSG:32610"),
+            "no georeference line: {err}"
+        );
+        assert!(
+            err.contains("GEODATA"),
+            "the line does not say where it came from: {err}"
+        );
         assert!(!err.contains("geodata-not-applied"), "{err}");
     }
 }
@@ -153,7 +202,12 @@ fn the_georeference_line_is_true_of_the_artifact() {
     drawing(&dir, Some(utm("Meter")));
     let [convert, _] = model_runs(&dir, &[]);
     assert_eq!(code(&convert), 0, "{}", stderr(&convert));
-    let info = go(&["pvec", "info", s(&dir.join("convert").join("plan.pvec")), "--json"]);
+    let info = go(&[
+        "pvec",
+        "info",
+        s(&dir.join("convert").join("plan.pvec")),
+        "--json",
+    ]);
     assert_eq!(code(&info), 0, "{}", stderr(&info));
     let v: Value = serde_json::from_str(&stdout(&info)).unwrap();
     assert_eq!(v["georeference"]["crs_id"], "EPSG:32610");
@@ -166,7 +220,10 @@ fn a_crs_in_feet_is_a_note_and_no_georeference_line() {
     for out in model_runs(&dir, &[]) {
         assert_eq!(code(&out), 0, "{}", stderr(&out));
         let err = stderr(&out);
-        assert!(err.contains("note: geodata-not-applied crs-unit-not-metre"), "{err}");
+        assert!(
+            err.contains("note: geodata-not-applied crs-unit-not-metre"),
+            "{err}"
+        );
         assert!(!err.contains("georeference:"), "{err}");
     }
 }
@@ -178,7 +235,10 @@ fn a_paper_sheet_says_the_geodata_is_for_model_space() {
     for out in sheet_runs(&dir) {
         assert_eq!(code(&out), 0, "{}", stderr(&out));
         let err = stderr(&out);
-        assert!(err.contains("note: geodata-not-applied paper-sheet"), "{err}");
+        assert!(
+            err.contains("note: geodata-not-applied paper-sheet"),
+            "{err}"
+        );
         assert!(!err.contains("georeference:"), "{err}");
     }
 }
@@ -190,7 +250,10 @@ fn a_drawing_without_geodata_says_nothing_of_it() {
     for out in model_runs(&dir, &[]).into_iter().chain(sheet_runs(&dir)) {
         assert_eq!(code(&out), 0, "{}", stderr(&out));
         let err = stderr(&out);
-        assert!(!err.to_lowercase().contains("geodata") && !err.contains("georeference"), "{err}");
+        assert!(
+            !err.to_lowercase().contains("geodata") && !err.contains("georeference"),
+            "{err}"
+        );
     }
 }
 
@@ -201,7 +264,10 @@ fn a_scale_given_on_the_line_wins_and_no_georeference_line_is_printed() {
     let [convert, _] = model_runs(&dir, &["--scale", "0.5"]);
     assert_eq!(code(&convert), 0, "{}", stderr(&convert));
     let err = stderr(&convert);
-    assert!(!err.contains("georeference:") && !err.contains("geodata-not-applied"), "{err}");
+    assert!(
+        !err.contains("georeference:") && !err.contains("geodata-not-applied"),
+        "{err}"
+    );
 }
 
 #[test]

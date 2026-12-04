@@ -744,6 +744,7 @@ mod imp {
                             .to_string_lossy()
                             .into_owned();
                         eprintln!("model  written  {name} ({} entities)", out.written);
+                        crate::pvec_convert::say(&out, "model");
                     }
                     Err(PvecConvertError::Cancelled) => std::process::exit(EXIT_INTERRUPTED),
                     Err(e) => fail(&format!("{} ({})", with_causes(&e), e.code())),
@@ -802,6 +803,9 @@ mod imp {
                         ),
                     };
                     eprintln!("{:>3} {}  {status}  {name} {detail}", s.tab_order, s.layout);
+                    if let Ok(o) = &s.outcome {
+                        crate::pvec_convert::say(o, &format!("{:>3} {}", s.tab_order, s.layout));
+                    }
                 }
                 let failed = out.failed().count();
                 if failed > 0 {
