@@ -158,7 +158,8 @@ fn no_hyperlinks_writes_none() {
 #[test]
 fn a_refused_link_is_a_note_and_is_not_written() {
     let dir = setup("refused", &[("https://example.com/a", ""), ("file:///etc/passwd", "")]);
-    let out = convert(&dir, true, &["--hyperlinks"]);
+    // A sheet's report carries the note; model space has no sheet summary, so the core says nothing there.
+    let out = convert(&dir, false, &["--hyperlinks"]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
     assert!(stderr(&out).contains("note: hyperlink-refused file"), "{}", stderr(&out));
     assert_eq!(uris(&dir, "convert"), ["https://example.com/a"]);
