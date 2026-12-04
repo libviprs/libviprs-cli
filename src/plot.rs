@@ -149,9 +149,15 @@ pub(crate) struct PlotArgs {
     #[arg(long)]
     all_layers: bool,
 
-    /// Write no `/Link` annotations. The core makes one for each entity carrying a hyperlink (the `PE_URL`
-    /// extended data of AutoCAD's attach-URL), keeping only `http`, `https` and `mailto` addresses and noting
-    /// each one it refuses. A PDF plot only.
+    /// Write the drawing's hyperlinks (the `PE_URL` extended data of AutoCAD's attach-URL), keeping only `http`,
+    /// `https` and `mailto` addresses and noting each one it refuses: a `/Link` annotation for each in a PDF, an
+    /// `entity_link` record (capability 28) in a PVEC. Without this flag or `--no-hyperlinks` the core's own default
+    /// decides. Not for `--format pmtiles`.
+    #[arg(long, conflicts_with = "no_hyperlinks")]
+    hyperlinks: bool,
+
+    /// Write no hyperlinks (no `/Link` annotations, no `entity_link` records). See `--hyperlinks`. Not for
+    /// `--format pmtiles`.
     #[arg(long)]
     no_hyperlinks: bool,
 
@@ -255,7 +261,6 @@ pub(crate) fn run(args: PlotArgs) {
     if format != Format::Pdf {
         for (flag, given) in [
             ("--all-layers", args.all_layers),
-            ("--no-hyperlinks", args.no_hyperlinks),
             ("--references", args.references),
             ("--ole-previews", args.ole_previews),
             ("--images", args.images.is_some()),
@@ -268,6 +273,19 @@ pub(crate) fn run(args: PlotArgs) {
                 usage_error(
                     &format!("{flag} only applies to --format pdf"),
                     "drop it, or plot a PDF",
+                );
+            }
+        }
+    }
+    if format == Format::Pmtiles {
+        for (flag, given) in [
+            ("--hyperlinks", args.hyperlinks),
+            ("--no-hyperlinks", args.no_hyperlinks),
+        ] {
+            if given {
+                usage_error(
+                    &format!("{flag} only applies to --format pdf or pvec"),
+                    "drop it, or plot a PDF or a PVEC",
                 );
             }
         }
@@ -576,6 +594,13 @@ mod imp {
             }
             operational_error(message)
         };
+        // Neither switch means the core's own default, which differs per output and may change, so the setter is
+        // only called with what was asked for.
+        let hyperlinks = match (args.hyperlinks, args.no_hyperlinks) {
+            (true, _) => Some(true),
+            (_, true) => Some(false),
+            _ => None,
+        };
         let cancel: CancelToken = install_sigint();
         let observer: Option<Arc<dyn EngineObserver>> =
             args.progress.then(|| Arc::new(Progress) as _);
@@ -662,7 +687,6 @@ mod imp {
                 let mut plot = PdfPlot::new(source, &args.out)
                     .ole_previews(args.ole_previews)
                     .all_layers(args.all_layers)
-                    .hyperlinks(!args.no_hyperlinks)
                     .images(&staged)
                     .view_profile(profile)
                     .plot_settings(settings)
@@ -670,6 +694,9 @@ mod imp {
                     .texts(true)
                     .fills(true)
                     .cancel(cancel);
+                if let Some(on) = hyperlinks {
+                    plot = plot.hyperlinks(on);
+                }
                 if let Some((_, d)) = &xrefs_pick {
                     plot = plot.xrefs(d);
                 }
@@ -728,6 +755,9 @@ mod imp {
                     .components(StreamSelection::ALL)
                     .annotations(true)
                     .cancel(cancel);
+                if let Some(on) = hyperlinks {
+                    c = c.hyperlinks(on);
+                }
                 if let Some(u) = unit {
                     c = c.unit(u);
                 }
@@ -766,6 +796,9 @@ mod imp {
                             .cancel(cancel.clone());
                         if layer_state {
                             c = c.view_profile(profile.clone());
+                        }
+                        if let Some(on) = hyperlinks {
+                            c = c.hyperlinks(on);
                         }
                         if let Some(u) = unit {
                             c = c.unit(u);

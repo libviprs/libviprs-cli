@@ -170,6 +170,17 @@ pub(crate) struct ConvertArgs {
     #[arg(long, conflicts_with = "geometry_only")]
     annotations: bool,
 
+    /// Write each entity's hyperlink (the `PE_URL` extended data of AutoCAD's attach-URL) as an `entity_link`
+    /// record (capability 28), keeping only `http`, `https` and `mailto` addresses and noting each refusal
+    /// (`note: hyperlink-refused SCHEME`). It needs the component streams, so it cannot be combined with
+    /// --geometry-only. Without this flag or `--no-hyperlinks` the library's default decides.
+    #[arg(long, conflicts_with_all = ["geometry_only", "no_hyperlinks"])]
+    hyperlinks: bool,
+
+    /// Write no hyperlinks. See `--hyperlinks`.
+    #[arg(long)]
+    no_hyperlinks: bool,
+
     /// Which lines are walls and columns for --regions (repeatable): KIND:MATCH=CLASS. KIND is
     /// `layer` or `block` (a glob with * and ?, case ignored), `colour` (an AutoCAD colour
     /// index, 1 to 255) or `lineweight` (hundredths of a millimetre); CLASS is `wall` or
@@ -227,6 +238,8 @@ impl ConvertArgs {
             (self.geometry_only, "--geometry-only"),
             (self.regions, "--regions"),
             (self.annotations, "--annotations"),
+            (self.hyperlinks, "--hyperlinks"),
+            (self.no_hyperlinks, "--no-hyperlinks"),
             (!self.element_rules.is_empty(), "--element-rule"),
             (self.thumbnail.is_some(), "--thumbnail"),
         ]);
@@ -577,8 +590,15 @@ mod imp {
         } else {
             format!("{label}  ")
         };
-        for note in &out.notes {
-            eprintln!("{lead}note: {note}");
+        // A paper sheet's report also carries what the sheet could not draw (the refused links of #1750 and
+        // the rest); model space has no sheet summary, so its notes are the whole-drawing ones alone.
+        let sheet = out.report.sheet.iter().flat_map(|s| &s.notes);
+        let mut seen: Vec<&String> = Vec::new();
+        for note in out.notes.iter().chain(sheet) {
+            if !seen.contains(&note) {
+                seen.push(note);
+                eprintln!("{lead}note: {note}");
+            }
         }
         let crs = open_published(&out.artifact)
             .ok()
@@ -656,7 +676,14 @@ mod imp {
             } else {
                 StreamSelection::ALL
             })
-            .annotations(args.annotations)
+            .annotations(args.annotations);
+        // Neither switch means the library's default, so the setter is only called with what was asked for.
+        let c = match (args.hyperlinks, args.no_hyperlinks) {
+            (true, _) => c.hyperlinks(true),
+            (_, true) => c.hyperlinks(false),
+            _ => c,
+        };
+        let c = c
             .regions(args.regions.then(|| region_config(args, per_metre)));
         let c = if args.element_rules.is_empty() {
             c
