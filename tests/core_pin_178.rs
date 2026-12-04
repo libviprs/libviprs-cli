@@ -12,7 +12,10 @@ fn notes_of(out: &PvecConversionOutput) -> &[String] {
 #[test]
 fn the_pinned_core_has_the_notes_field() {
     let f: fn(&PvecConversionOutput) -> &[String] = notes_of;
-    assert!(std::ptr::fn_addr_eq(f, notes_of as fn(&PvecConversionOutput) -> &[String]));
+    assert!(std::ptr::fn_addr_eq(
+        f,
+        notes_of as fn(&PvecConversionOutput) -> &[String]
+    ));
 }
 
 #[test]
@@ -25,7 +28,8 @@ fn the_core_pin_is_past_the_geodata_merge() {
             "{file} still names the core before libviprs#1785"
         );
         assert!(
-            text.contains("7dad31bd659760a9799cc3e0293c045e9aa29272") || file == "Cargo.lock" && text.contains("libviprs?rev="),
+            text.contains("7dad31bd659760a9799cc3e0293c045e9aa29272")
+                || file == "Cargo.lock" && text.contains("libviprs?rev="),
             "{file} does not name libviprs main 7dad31bd"
         );
     }
