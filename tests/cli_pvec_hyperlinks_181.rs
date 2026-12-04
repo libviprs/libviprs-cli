@@ -172,6 +172,7 @@ fn the_two_switches_together_are_a_usage_error() {
         plot(&dir, true, &["--hyperlinks", "--no-hyperlinks"]),
     ] {
         assert_eq!(code(&out), 2, "{}", stderr(&out));
+        assert!(stderr(&out).contains("cannot be used with"), "{}", stderr(&out));
     }
 }
 
@@ -180,6 +181,8 @@ fn hyperlinks_with_geometry_only_is_a_usage_error_because_links_need_the_compone
     let dir = setup("geom", &TWO);
     let out = convert(&dir, true, &["--hyperlinks", "--geometry-only"]);
     assert_eq!(code(&out), 2, "{}", stderr(&out));
+    assert!(stderr(&out).contains("--geometry-only"), "{}", stderr(&out));
+    assert!(!stderr(&out).contains("unexpected argument"), "{}", stderr(&out));
 }
 
 #[test]
@@ -190,7 +193,7 @@ fn a_pmtiles_plot_takes_neither_switch() {
     for flag in ["--hyperlinks", "--no-hyperlinks"] {
         let out = go(&["plot", s(&dwg), s(&out_dir), "--format", "pmtiles", flag]);
         assert_eq!(code(&out), 2, "{flag}: {}", stderr(&out));
-        assert!(stderr(&out).contains(flag), "{}", stderr(&out));
+        assert!(stderr(&out).contains(&format!("{flag} only applies to --format pdf or pvec")), "{}", stderr(&out));
     }
 }
 
