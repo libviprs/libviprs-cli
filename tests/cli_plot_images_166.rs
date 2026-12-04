@@ -609,13 +609,13 @@ fn image_without_an_equals_sign_exits_2() {
 
 #[test]
 fn the_flags_belong_to_a_pdf_plot_and_say_so() {
-    let (dir, art, _) = setup("usage-format");
+    let (dir, _, _) = setup("usage-format");
     let out_dir = dir.join("sheets");
     let dwg = dir.join("plan.dwg");
     for flag in [
         vec!["--all-layers"],
         vec!["--ole-previews"],
-        vec!["--images", s(&art)],
+        vec!["--image", "logo.png=/art/logo.png"],
     ] {
         let mut args = vec![
             "plot",
