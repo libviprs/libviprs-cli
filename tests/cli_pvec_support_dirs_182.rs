@@ -88,8 +88,13 @@ fn setup(tag: &str) -> PathBuf {
     doc.add_entity_to_layout(line(), SHEET).expect("line");
     let mut t = Text::with_value("LL", Vector3::new(20.0, 20.0, 0.0)).with_height(10.0);
     t.style = "S1".into();
-    doc.add_entity_to_layout(EntityType::Text(t), SHEET).expect("text");
-    fs::write(dir.join("plan.dwg"), DwgWriter::write_to_vec(&doc).expect("write")).unwrap();
+    doc.add_entity_to_layout(EntityType::Text(t), SHEET)
+        .expect("text");
+    fs::write(
+        dir.join("plan.dwg"),
+        DwgWriter::write_to_vec(&doc).expect("write"),
+    )
+    .unwrap();
     dir
 }
 
@@ -98,9 +103,16 @@ fn put_xref(dir: &Path) {
     let mut doc = CadDocument::new();
     for i in 0..3 {
         let y = f64::from(i) * 7.0;
-        doc.add_entity(EntityType::Line(Line::from_coords(0.0, y, 0.0, 5.0, y, 0.0))).expect("line");
+        doc.add_entity(EntityType::Line(Line::from_coords(
+            0.0, y, 0.0, 5.0, y, 0.0,
+        )))
+        .expect("line");
     }
-    fs::write(dir.join("xrefs/core.dwg"), DwgWriter::write_to_vec(&doc).expect("write")).unwrap();
+    fs::write(
+        dir.join("xrefs/core.dwg"),
+        DwgWriter::write_to_vec(&doc).expect("write"),
+    )
+    .unwrap();
 }
 
 /// `pvec convert` or `plot --format pvec`, of model space or of the sheet, with `extra` flags and `env`.
@@ -108,11 +120,25 @@ fn run(dir: &Path, plot: bool, model: bool, extra: &[&str], env: &[(&str, &str)]
     let dwg = dir.join("plan.dwg");
     let out = dir.join(if plot { "plot" } else { "convert" });
     let mut args = if plot {
-        vec!["plot", s(&dwg), s(&out), "--format", "pvec", "--ctb", "none", "--unit", "mm"]
+        vec![
+            "plot",
+            s(&dwg),
+            s(&out),
+            "--format",
+            "pvec",
+            "--ctb",
+            "none",
+            "--unit",
+            "mm",
+        ]
     } else {
         vec!["pvec", "convert", s(&dwg), s(&out), "--unit", "mm"]
     };
-    args.extend(if model { vec!["--model"] } else { vec!["--layout", SHEET] });
+    args.extend(if model {
+        vec!["--model"]
+    } else {
+        vec!["--layout", SHEET]
+    });
     args.extend(extra);
     go(&args, env)
 }
@@ -120,7 +146,10 @@ fn run(dir: &Path, plot: bool, model: bool, extra: &[&str], env: &[(&str, &str)]
 /// The N of `written ... (N entities)` in a run's output.
 fn entities(out: &Output) -> u64 {
     let err = stderr(out);
-    let line = err.lines().find(|l| l.contains("written")).unwrap_or_else(|| panic!("no written line: {err}"));
+    let line = err
+        .lines()
+        .find(|l| l.contains("written"))
+        .unwrap_or_else(|| panic!("no written line: {err}"));
     let n = line.rsplit('(').next().unwrap().split(' ').next().unwrap();
     n.parse().unwrap_or_else(|_| panic!("no count in {line:?}"))
 }
@@ -140,13 +169,17 @@ fn xrefs_adds_the_geometry_of_the_xref() {
 }
 
 #[test]
-fn an_xref_the_directory_lacks_is_a_note_on_the_sheet() {
+fn an_xref_the_directory_lacks_is_a_note() {
     for plot in [false, true] {
         let dir = setup(&format!("note-{plot}"));
         let d = dir.join("xrefs");
-        let out = run(&dir, plot, false, &["--xrefs", s(&d)], &[]);
+        let out = run(&dir, plot, true, &["--xrefs", s(&d)], &[]);
         assert_eq!(code(&out), 0, "plot={plot}: {}", stderr(&out));
-        assert!(stderr(&out).contains("note: xref-not-found"), "plot={plot}: {}", stderr(&out));
+        assert!(
+            stderr(&out).contains("note: xref-not-found"),
+            "plot={plot}: {}",
+            stderr(&out)
+        );
     }
 }
 
@@ -162,7 +195,11 @@ fn a_font_the_directory_lacks_is_a_note_on_the_sheet() {
         }
         let out = run(&dir, plot, false, &extra, &[]);
         assert_eq!(code(&out), 0, "plot={plot}: {}", stderr(&out));
-        assert!(stderr(&out).contains("note: font-substituted gone.shx"), "plot={plot}: {}", stderr(&out));
+        assert!(
+            stderr(&out).contains("note: font-substituted gone.shx"),
+            "plot={plot}: {}",
+            stderr(&out)
+        );
     }
 }
 
@@ -194,7 +231,11 @@ fn plot_walks_the_variable_and_pvec_convert_does_not() {
     let skipped = run(&dir, true, true, &["--no-defaults"], &env);
     assert_eq!(entities(&skipped), bare);
     let convert = run(&dir, false, true, &[], &env);
-    assert_eq!(entities(&convert), bare, "pvec convert has no variable walk");
+    assert_eq!(
+        entities(&convert),
+        bare,
+        "pvec convert has no variable walk"
+    );
 }
 
 #[test]
@@ -203,8 +244,16 @@ fn a_pvec_plot_says_where_each_directory_came_from() {
     let d = dir.join("xrefs");
     let out = run(&dir, true, false, &["--xrefs", s(&d)], &[]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
-    assert!(stderr(&out).contains("note: xrefs directory:"), "{}", stderr(&out));
-    assert!(stderr(&out).contains("note: xrefs from: --xrefs"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("note: xrefs directory:"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(
+        stderr(&out).contains("note: xrefs from: --xrefs"),
+        "{}",
+        stderr(&out)
+    );
 }
 
 #[test]
@@ -214,13 +263,43 @@ fn a_pmtiles_plot_and_the_pdf_only_flags_are_refused_with_exit_2() {
     let out_dir = dir.join("tiles");
     for flag in ["--xrefs", "--underlays", "--fonts", "--images"] {
         let d = dir.join(&flag[2..]);
-        let out = go(&["plot", s(&dwg), s(&out_dir), "--format", "pmtiles", flag, s(&d)], &[]);
+        let out = go(
+            &[
+                "plot",
+                s(&dwg),
+                s(&out_dir),
+                "--format",
+                "pmtiles",
+                flag,
+                s(&d),
+            ],
+            &[],
+        );
         assert_eq!(code(&out), 2, "{flag}: {}", stderr(&out));
-        assert!(stderr(&out).contains(&format!("{flag} only applies to --format pdf or pvec")), "{}", stderr(&out));
+        assert!(
+            stderr(&out).contains(&format!("{flag} only applies to --format pdf or pvec")),
+            "{}",
+            stderr(&out)
+        );
     }
-    let out = go(&["plot", s(&dwg), s(&out_dir), "--format", "pvec", "--image", "a.png=/x/a.png"], &[]);
+    let out = go(
+        &[
+            "plot",
+            s(&dwg),
+            s(&out_dir),
+            "--format",
+            "pvec",
+            "--image",
+            "a.png=/x/a.png",
+        ],
+        &[],
+    );
     assert_eq!(code(&out), 2, "{}", stderr(&out));
-    assert!(stderr(&out).contains("--image only applies to --format pdf"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("--image only applies to --format pdf"),
+        "{}",
+        stderr(&out)
+    );
 }
 
 #[test]
@@ -228,6 +307,16 @@ fn a_pdf_input_takes_none_of_them() {
     let dir = setup("pdf-in");
     let d = dir.join("xrefs");
     fs::write(dir.join("page.pdf"), b"%PDF-1.4\n").unwrap();
-    let out = go(&["pvec", "convert", s(&dir.join("page.pdf")), s(&dir.join("o")), "--xrefs", s(&d)], &[]);
+    let out = go(
+        &[
+            "pvec",
+            "convert",
+            s(&dir.join("page.pdf")),
+            s(&dir.join("o")),
+            "--xrefs",
+            s(&d),
+        ],
+        &[],
+    );
     assert_eq!(code(&out), 2, "{}", stderr(&out));
 }

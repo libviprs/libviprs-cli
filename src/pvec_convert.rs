@@ -181,6 +181,28 @@ pub(crate) struct ConvertArgs {
     #[arg(long)]
     no_hyperlinks: bool,
 
+    /// The directory the drawing's xrefs are looked up in, by the file name of the path each one stores (the
+    /// directory part is never followed). An xref that is not there is the sheet's `note: xref-not-found`; one
+    /// that is there and refused (too big, a symlink out of the directory) exits 1. Unlike `viprs plot`, no
+    /// variable or stored default is read.
+    #[arg(long, value_name = "DIR")]
+    xrefs: Option<PathBuf>,
+
+    /// The directory the drawing's PDF underlays are read from, by file name. No variable or stored default.
+    #[arg(long, value_name = "DIR")]
+    underlays: Option<PathBuf>,
+
+    /// The directory the fonts the drawing's text styles name (SHX, big fonts, TrueType) are read from, by file
+    /// name. A font that is not there is the sheet's `note: font-substituted NAME` and the text is set in the
+    /// built-in face. No variable or stored default.
+    #[arg(long, value_name = "DIR")]
+    fonts: Option<PathBuf>,
+
+    /// The directory the drawing's IMAGE files are read from, by file name, to place each as a raster. No
+    /// variable or stored default.
+    #[arg(long, value_name = "DIR")]
+    images: Option<PathBuf>,
+
     /// Which lines are walls and columns for --regions (repeatable): KIND:MATCH=CLASS. KIND is
     /// `layer` or `block` (a glob with * and ?, case ignored), `colour` (an AutoCAD colour
     /// index, 1 to 255) or `lineweight` (hundredths of a millimetre); CLASS is `wall` or
@@ -240,6 +262,10 @@ impl ConvertArgs {
             (self.annotations, "--annotations"),
             (self.hyperlinks, "--hyperlinks"),
             (self.no_hyperlinks, "--no-hyperlinks"),
+            (self.xrefs.is_some(), "--xrefs"),
+            (self.underlays.is_some(), "--underlays"),
+            (self.fonts.is_some(), "--fonts"),
+            (self.images.is_some(), "--images"),
             (!self.element_rules.is_empty(), "--element-rule"),
             (self.thumbnail.is_some(), "--thumbnail"),
         ]);
@@ -317,6 +343,18 @@ pub(crate) fn run(args: ConvertArgs) {
             &format!("--spill-dir {} is not a directory", dir.display()),
             "give a directory; it is created when it does not exist",
         );
+    }
+    for (flag, dir) in [
+        ("--xrefs", &args.xrefs),
+        ("--underlays", &args.underlays),
+        ("--fonts", &args.fonts),
+        ("--images", &args.images),
+    ] {
+        if let Some(d) = dir
+            && !d.is_dir()
+        {
+            crate::operational_error(&format!("{flag}: {} is not a directory", d.display()));
+        }
     }
     #[cfg(feature = "pvec-convert")]
     {
@@ -592,9 +630,10 @@ mod imp {
         };
         // A paper sheet's report also carries what the sheet could not draw (the refused links of #1750 and
         // the rest); model space has no sheet summary, so its notes are the whole-drawing ones alone.
+        // The xref lookup says what it could not find in the report's xref summary (`xref-not-found PATH`).
         let sheet = out.report.sheet.iter().flat_map(|s| &s.notes);
         let mut seen: Vec<&String> = Vec::new();
-        for note in out.notes.iter().chain(sheet) {
+        for note in out.notes.iter().chain(sheet).chain(&out.report.xrefs.notes) {
             if !seen.contains(&note) {
                 seen.push(note);
                 eprintln!("{lead}note: {note}");
@@ -683,8 +722,19 @@ mod imp {
             (_, true) => c.hyperlinks(false),
             _ => c,
         };
-        let c = c
-            .regions(args.regions.then(|| region_config(args, per_metre)));
+        let mut c = c.regions(args.regions.then(|| region_config(args, per_metre)));
+        if let Some(d) = &args.xrefs {
+            c = c.xrefs(d);
+        }
+        if let Some(d) = &args.underlays {
+            c = c.underlays(d);
+        }
+        if let Some(d) = &args.fonts {
+            c = c.fonts(d);
+        }
+        if let Some(d) = &args.images {
+            c = c.images(d);
+        }
         let c = if args.element_rules.is_empty() {
             c
         } else {

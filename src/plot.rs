@@ -107,7 +107,7 @@ pub(crate) struct PlotArgs {
     /// through the core's loader, which holds a file to 64 MiB, a known format and a pixel count, and the
     /// run to a total, and a refusal exits 1 with a `plot-file-*` code. Without it the walk goes on to
     /// LIBVIPRS_PLOT_IMAGES, then the directory stored with `viprs plot-defaults set --images`, then none.
-    /// A PDF plot only.
+    /// A PDF or PVEC plot only (exit 2 for pmtiles).
     #[arg(long, value_name = "DIR")]
     images: Option<PathBuf>,
 
@@ -121,7 +121,7 @@ pub(crate) struct PlotArgs {
     /// named in an `xref-not-found` note with its stored path; one that is there and refused by the core's
     /// bounded loader exits 1 with a `plot-file-*` code. Without it the walk goes on to LIBVIPRS_PLOT_XREFS, then
     /// the directory stored with `viprs plot-defaults set --xrefs`, then none; `--xrefs none` is none for this run
-    /// whatever is stored. A PDF plot only.
+    /// whatever is stored. A PDF or PVEC plot only (exit 2 for pmtiles).
     #[arg(long, value_name = "DIR")]
     xrefs: Option<PathBuf>,
 
@@ -129,13 +129,13 @@ pub(crate) struct PlotArgs {
     /// name, walked like `--xrefs`: LIBVIPRS_PLOT_FONTS, then `viprs plot-defaults set --fonts`, then none, and
     /// `--fonts none` for none this run. A font that is not there is a note (`font-substituted`,
     /// `big-font-not-found`) and the text is set in the built-in face; a font that is there and refused exits 1.
-    /// A PDF plot only.
+    /// A PDF or PVEC plot only (exit 2 for pmtiles).
     #[arg(long, value_name = "DIR")]
     fonts: Option<PathBuf>,
 
     /// The directory the drawing's underlays (a PDF page under the linework) are read from, by file name, walked
     /// like `--xrefs`: LIBVIPRS_PLOT_UNDERLAYS, then `viprs plot-defaults set --underlays`, then none, and
-    /// `--underlays none` for none this run. An underlay with no file is a note. A PDF plot only.
+    /// `--underlays none` for none this run. An underlay with no file is a note. A PDF or PVEC plot only (exit 2 for pmtiles).
     #[arg(long, value_name = "DIR")]
     underlays: Option<PathBuf>,
 
@@ -263,11 +263,7 @@ pub(crate) fn run(args: PlotArgs) {
             ("--all-layers", args.all_layers),
             ("--references", args.references),
             ("--ole-previews", args.ole_previews),
-            ("--images", args.images.is_some()),
             ("--image", !args.image.is_empty()),
-            ("--xrefs", args.xrefs.is_some()),
-            ("--underlays", args.underlays.is_some()),
-            ("--fonts", args.fonts.is_some()),
         ] {
             if given {
                 usage_error(
@@ -281,6 +277,10 @@ pub(crate) fn run(args: PlotArgs) {
         for (flag, given) in [
             ("--hyperlinks", args.hyperlinks),
             ("--no-hyperlinks", args.no_hyperlinks),
+            ("--images", args.images.is_some()),
+            ("--xrefs", args.xrefs.is_some()),
+            ("--underlays", args.underlays.is_some()),
+            ("--fonts", args.fonts.is_some()),
         ] {
             if given {
                 usage_error(
@@ -376,6 +376,27 @@ mod imp {
         Source, describe, describe_dir, device, pick_dir, stage_images, table, walk,
     };
     use crate::vector::with_causes;
+
+    /// The xrefs, underlays, fonts and images directories a PVEC conversion reads, picked once and handed to the model
+    /// conversion and to every sheet.
+    fn with_dirs<'a>(
+        mut c: PvecConversion<'a>,
+        [xrefs, underlays, fonts, images]: &[Option<PathBuf>; 4],
+    ) -> PvecConversion<'a> {
+        if let Some(d) = xrefs {
+            c = c.xrefs(d);
+        }
+        if let Some(d) = underlays {
+            c = c.underlays(d);
+        }
+        if let Some(d) = fonts {
+            c = c.fonts(d);
+        }
+        if let Some(d) = images {
+            c = c.images(d);
+        }
+        c
+    }
 
     /// `--progress`: the core's sheet events, as lines on stderr.
     struct Progress;
@@ -480,7 +501,9 @@ mod imp {
         };
 
         // The images directory walks the same levels, and says where it came from.
-        let images_pick = if format == Format::Pdf {
+        // The four support directories are for a PDF plot and a PVEC; a PMTiles plot was refused them above.
+        let dirs = format != Format::Pmtiles;
+        let images_pick = if dirs {
             pick_dir(
                 PlotDefaultFile::Images,
                 args.images.as_deref(),
@@ -500,12 +523,12 @@ mod imp {
             (PlotDefaultFile::Fonts, args.fonts.as_deref(), "fonts"),
         ]
         .map(|(which, flag, name)| {
-            let pick = if format == Format::Pdf {
+            let pick = if dirs {
                 pick_dir(which, flag, args.no_defaults)
             } else {
                 None
             };
-            if format == Format::Pdf {
+            if dirs {
                 eprintln!(
                     "note: {name} directory: {}",
                     pick.as_ref()
@@ -515,7 +538,7 @@ mod imp {
             }
             pick
         });
-        if format == Format::Pdf {
+        if dirs {
             eprintln!(
                 "note: images directory: {}",
                 images_pick
@@ -601,6 +624,8 @@ mod imp {
             (_, true) => Some(false),
             _ => None,
         };
+        let pvec_dirs = [&xrefs_pick, &underlays_pick, &fonts_pick, &images_pick]
+            .map(|p| p.as_ref().map(|(_, d)| d.clone()));
         let cancel: CancelToken = install_sigint();
         let observer: Option<Arc<dyn EngineObserver>> =
             args.progress.then(|| Arc::new(Progress) as _);
@@ -755,6 +780,7 @@ mod imp {
                     .components(StreamSelection::ALL)
                     .annotations(true)
                     .cancel(cancel);
+                c = with_dirs(c, &pvec_dirs);
                 if let Some(on) = hyperlinks {
                     c = c.hyperlinks(on);
                 }
@@ -797,6 +823,7 @@ mod imp {
                         if layer_state {
                             c = c.view_profile(profile.clone());
                         }
+                        c = with_dirs(c, &pvec_dirs);
                         if let Some(on) = hyperlinks {
                             c = c.hyperlinks(on);
                         }

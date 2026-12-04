@@ -393,7 +393,7 @@ fn the_flags_belong_to_a_pdf_plot_and_say_so() {
                 s(&dwg),
                 s(&dir.join("sheets")),
                 "--format",
-                "pvec",
+                "pmtiles",
                 "--ctb",
                 "none",
                 flag,
