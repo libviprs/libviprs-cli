@@ -21,7 +21,10 @@ fn the_readme_names_every_new_flag_and_the_georeference_line() {
         "libviprs-cli#182",
         "pvec convert",
     ] {
-        assert!(readme.contains(needle), "README.md does not mention {needle}");
+        assert!(
+            readme.contains(needle),
+            "README.md does not mention {needle}"
+        );
     }
 }
 
@@ -29,7 +32,10 @@ fn the_readme_names_every_new_flag_and_the_georeference_line() {
 fn the_changelog_has_a_line_for_each_issue() {
     let changelog = read("CHANGELOG.md");
     for n in [178, 179, 180, 181, 182] {
-        assert!(changelog.contains(&format!("libviprs-cli#{n}")), "CHANGELOG.md has no line for #{n}");
+        assert!(
+            changelog.contains(&format!("libviprs-cli#{n}")),
+            "CHANGELOG.md has no line for #{n}"
+        );
     }
 }
 
