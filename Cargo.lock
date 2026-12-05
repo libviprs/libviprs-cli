@@ -21,7 +21,7 @@ checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 [[package]]
 name = "acadrust"
 version = "0.6.8"
-source = "git+https://github.com/libviprs/acadrust?rev=38082496848990b5188c09e5c9c2a820ed95c6bd#38082496848990b5188c09e5c9c2a820ed95c6bd"
+source = "git+https://github.com/libviprs/acadrust?rev=61bfc1c6ed6b9284f64df1b682ac29dab4082c80#61bfc1c6ed6b9284f64df1b682ac29dab4082c80"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
@@ -1475,7 +1475,7 @@ dependencies = [
 [[package]]
 name = "libviprs"
 version = "0.7.0"
-source = "git+https://github.com/libviprs/libviprs?rev=7dad31bd659760a9799cc3e0293c045e9aa29272#7dad31bd659760a9799cc3e0293c045e9aa29272"
+source = "git+https://github.com/libviprs/libviprs?rev=5a0149bbf741761172151a6f17779b8d66732dbb#5a0149bbf741761172151a6f17779b8d66732dbb"
 dependencies = [
  "ab_glyph",
  "acadrust",
@@ -1512,6 +1512,7 @@ dependencies = [
  "thiserror",
  "tiff",
  "tracing",
+ "weezl",
  "zip",
  "zune-core",
  "zune-jpegxl",
