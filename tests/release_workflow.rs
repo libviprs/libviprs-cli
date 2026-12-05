@@ -228,6 +228,12 @@ fn builds_both_targets_on_the_right_runners() {
         n >= 14 && !mac_os.contains("13"),
         "macos-13 and older are Intel, aarch64-apple-darwin needs macos-14 or newer, got {mac_os}"
     );
+    // libviprs-cli#190: GitHub no longer offers the macos-14 hosted runner, so a cell on it
+    // is cancelled before it starts ("macos-14-arm64-us-default is not supported").
+    assert!(
+        n >= 15,
+        "macos-14 is no longer a hosted runner, aarch64-apple-darwin needs macos-15 or newer, got {mac_os}"
+    );
 }
 
 #[test]
