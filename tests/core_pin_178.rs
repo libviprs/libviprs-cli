@@ -28,9 +28,9 @@ fn the_core_pin_is_past_the_geodata_merge() {
             "{file} still names the core before libviprs#1785"
         );
         assert!(
-            text.contains("7dad31bd659760a9799cc3e0293c045e9aa29272")
+            text.contains("785c8a7beab0426c0fa68526bd22f0f2ea086949")
                 || file == "Cargo.lock" && text.contains("libviprs?rev="),
-            "{file} does not name libviprs main 7dad31bd"
+            "{file} does not name the libviprs v0.7.0 tag commit 785c8a7b"
         );
     }
 }
