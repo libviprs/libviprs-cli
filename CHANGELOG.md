@@ -6,6 +6,14 @@ the `version` in `Cargo.toml`.
 
 ## [Unreleased]
 
+### Changed
+
+- The core pin moves to libviprs main `1771d642` (libviprs-cli#192). PVec comes from the registry at `=0.2.0` (`pvec-facade`, `pvec-capabilities`, `pvec-container`, `pvec-components`, `pvec-geometry`), `pvec-interchange`, `pvec-conformance` and `pvec-testkit` stay git dependencies at the tag commit `6a292ee1` since 0.2.0 does not publish them, and a `[patch]` table keeps those from pulling a second copy of the others. acadrust is the registry crate `libviprs-acadrust =0.1.0`, as in the core.
+
+### Removed
+
+- The experimental `dwg-acadsharp` feature, `--provider acadsharp`, the ACadSharp-only `--max-input-bytes`, `--max-string-bytes` and `--max-output-bytes` flags and the native lane (`tools/gate.sh native`, the `native` CI job). The core moved that reader to the unpublished `libviprs-dwg-acadsharp` crate (libviprs#1826) and the owner decision of 2026-12-04 is that it is superseded. acadrust stays the default and only reader; `--provider acadrust` still parses.
+
 ## [0.7.0] — 2026-12-04
 
 ### Added

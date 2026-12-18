@@ -23,7 +23,6 @@ The pin is its own commit (the first of CV2.1), gated on its own, so a regressio
 | libviprs feature | viprs feature | Status |
 |---|---|---|
 | `dwg-acadrust` (core default) | `dwg-acadrust` (default) | covered |
-| `dwg-acadsharp` | `dwg-acadsharp` | covered |
 | `pdfium`, `pdfium-static` | same names | covered |
 | `svg`, `jxl`, `jp2k`, `avif` | same names | covered |
 | `packfile`, `tracing` | same names | covered |
@@ -135,7 +134,7 @@ The pin is its own commit (the first of CV2.1), gated on its own, so a regressio
 | `list_views`, `convert`, `report`, `inspect`, `check` | `views`, `build`, `report`, `info`, `validate` | covered |
 | Provider choice and hardened limits | `--provider`, `--hardened` | covered |
 | `TilerConfig` knobs past max zoom and deadline (extent, buffer, margin, deviation, simplify, cull, min text, per-tile and per-level caps, max primitives, max tile bytes, oversize policy, max text bytes) | `build`, `report`: one flag each (`--extent` ... `--oversize`) | covered (CV2.4) |
-| `AcadrustDecoder::with_limits` (`SourceLimits`), `AcadSharpDecoder::with_limits` (`ProviderLimits`) | `views`, `build`, `report`: one flag per limit, layered over `--hardened` | covered (CV2.4) |
+| `AcadrustDecoder::with_limits` (`SourceLimits`) | `views`, `build`, `report`: one flag per limit, layered over `--hardened` | covered (CV2.4) |
 | `display_text` (MTEXT escapes) | none | not-CLI: a helper the tiler already applies |
 
 ## PVec inside libviprs

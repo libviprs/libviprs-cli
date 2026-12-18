@@ -1603,7 +1603,7 @@ fn geo_flags_are_stored_in_the_pmtiles_archive() {
         ]),
         "a georeferenced run into an archive",
     );
-    let reader = libviprs::pmtiles::Reader::try_open(&archive).expect("the archive opens");
+    let reader = libviprs::pmtiles::Reader::open(&archive).expect("the archive opens");
     let stored = reader
         .geo_transform()
         .expect("the metadata parses")
@@ -1622,6 +1622,6 @@ fn no_geo_flags_means_no_transform_in_the_archive() {
     write_ppm(&input, 64, 64, |x, y| [x as u8, y as u8, 7]);
     let archive = dir.join("plain.pmtiles");
     ok(&run(&["pyramid", s(&input), s(&archive)]), "a plain run");
-    let reader = libviprs::pmtiles::Reader::try_open(&archive).expect("the archive opens");
+    let reader = libviprs::pmtiles::Reader::open(&archive).expect("the archive opens");
     assert_eq!(reader.geo_transform().expect("parses"), None);
 }

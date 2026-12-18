@@ -6,9 +6,6 @@
 //! the committed `sample_AC1018.dwg` with the default pure Rust reader and checks what the flag did
 //! to the run: the counters `report --json` prints, the tiler metadata a built archive carries,
 //! or the exit code and message of a refusal. None of them is satisfied by the flag merely parsing.
-//!
-//! The ACadSharp half (`--max-input-bytes` and friends reaching `ProviderLimits`) needs the native
-//! archive, so it lives with the other native cells in `tests/vector_cli.rs`.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -130,7 +127,7 @@ const TILER_FLAGS: [&str; 15] = [
     "--max-text-bytes",
 ];
 
-const READER_FLAGS: [&str; 12] = [
+const READER_FLAGS: [&str; 9] = [
     "--max-block-depth",
     "--max-entities",
     "--max-polyline-points",
@@ -140,9 +137,6 @@ const READER_FLAGS: [&str; 12] = [
     "--max-expanded-instances",
     "--max-alloc-bytes",
     "--max-name-bytes",
-    "--max-input-bytes",
-    "--max-string-bytes",
-    "--max-output-bytes",
 ];
 
 #[test]
@@ -404,9 +398,6 @@ fn a_tiler_combination_the_library_refuses_is_a_usage_error() {
 fn an_acadrust_limit_refuses_a_drawing_past_it_and_names_the_limit() {
     let err = refused(&["--max-entities", "1"], 1);
     assert!(err.contains("max_entities"), "{err}");
-    // The ceiling still holds with --hardened on. acadrust's hardened preset is only its input
-    // cap (it sets no SourceLimits), so this shows the flag survives the preset; the flag
-    // tightening a hardened ceiling is ACadSharp's case, in the native cells of vector_cli.rs.
     let err = refused(&["--hardened", "--max-entities", "1"], 1);
     assert!(err.contains("max_entities"), "{err}");
 }
@@ -517,65 +508,24 @@ fn max_block_depth_refuses_nesting_past_it() {
     assert_eq!(code(&out), 0, "stderr:\n{}", stderr(&out));
 }
 
-/// A ceiling of 0 is refused while the command line is parsed, for every reader limit and with
-/// either reader named. ACadSharp reads a 0 as "no limit", so before this a 0 written over
-/// `--hardened` switched that ceiling off; acadrust read it as a ceiling of 0. Neither is what
-/// someone typing 0 meant, so the smallest limit is 1.
 #[test]
 fn a_reader_limit_of_zero_is_a_usage_error() {
-    let acadsharp_only = [
-        "--max-input-bytes",
-        "--max-string-bytes",
-        "--max-output-bytes",
-    ];
-    let shared = [
-        "--max-block-depth",
-        "--max-entities",
-        "--max-polyline-points",
-    ];
     for flag in READER_FLAGS {
-        let providers: &[&str] = if acadsharp_only.contains(&flag) {
-            &["acadsharp"]
-        } else if shared.contains(&flag) {
-            &["acadrust", "acadsharp"]
-        } else {
-            &["acadrust"]
-        };
-        for provider in providers {
-            let err = refused(&[flag, "0", "--provider", provider, "--hardened"], 2);
-            assert!(err.contains(flag), "{flag} 0 --provider {provider}: {err}");
-        }
+        let err = refused(&[flag, "0", "--provider", "acadrust", "--hardened"], 2);
+        assert!(err.contains(flag), "{flag} 0: {err}");
     }
 }
 
 #[test]
-fn a_limit_the_chosen_reader_does_not_have_is_a_usage_error() {
-    // acadrust has no input, string or output cap of its own (its one input cap is --hardened),
-    // and ACadSharp has no INSERT-walk ceilings. Saying so beats silently ignoring the flag.
-    // Checked before the reader is built, so this holds in every build.
+fn the_acadsharp_only_limit_flags_and_provider_are_gone() {
     for flag in [
         "--max-input-bytes",
         "--max-string-bytes",
         "--max-output-bytes",
     ] {
-        let err = refused(&[flag, "1000", "--provider", "acadrust"], 2);
-        assert!(
-            err.contains(flag) && err.contains("acadsharp"),
-            "{flag}: {err}"
-        );
+        let err = refused(&[flag, "1000"], 2);
+        assert!(err.contains(flag), "{flag}: {err}");
     }
-    for flag in [
-        "--max-spline-control-points",
-        "--max-spline-knots",
-        "--max-insert-grid",
-        "--max-expanded-instances",
-        "--max-alloc-bytes",
-        "--max-name-bytes",
-    ] {
-        let err = refused(&[flag, "1000", "--provider", "acadsharp"], 2);
-        assert!(
-            err.contains(flag) && err.contains("acadrust"),
-            "{flag}: {err}"
-        );
-    }
+    let err = refused(&["--provider", "acadsharp"], 2);
+    assert!(err.contains("acadsharp"), "{err}");
 }

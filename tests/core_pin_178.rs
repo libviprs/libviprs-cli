@@ -1,10 +1,7 @@
-//! libviprs-cli#178: the core this crate pins carries libviprs#1785, a drawing's GEODATA as the PVEC
-//! georeference and `PvecConversionOutput::notes`. Written before the pin moved, so it starts red.
 #![cfg(feature = "pvec-convert")]
 
 use libviprs::pvec_convert::PvecConversionOutput;
 
-/// Compiles only on a core that has the field, which is what #178 is for.
 fn notes_of(out: &PvecConversionOutput) -> &[String] {
     &out.notes
 }
@@ -19,18 +16,19 @@ fn the_pinned_core_has_the_notes_field() {
 }
 
 #[test]
-fn the_core_pin_is_past_the_geodata_merge() {
+fn the_core_pin_is_libviprs_main_1771d642() {
+    const CORE: &str = "1771d642";
     let root = env!("CARGO_MANIFEST_DIR");
     for file in ["Cargo.toml", "Cargo.lock"] {
         let text = std::fs::read_to_string(format!("{root}/{file}")).unwrap();
         assert!(
-            !text.contains("a79412a03a51"),
-            "{file} still names the core before libviprs#1785"
+            !text.contains("785c8a7b"),
+            "{file} still names the core at 785c8a7b"
         );
         assert!(
-            text.contains("785c8a7beab0426c0fa68526bd22f0f2ea086949")
-                || file == "Cargo.lock" && text.contains("libviprs?rev="),
-            "{file} does not name the libviprs v0.7.0 tag commit 785c8a7b"
+            text.contains(&format!("rev = \"{CORE}"))
+                || file == "Cargo.lock" && text.contains(&format!("libviprs?rev={CORE}")),
+            "{file} does not name libviprs main {CORE}"
         );
     }
 }

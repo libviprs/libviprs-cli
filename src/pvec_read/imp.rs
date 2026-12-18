@@ -56,6 +56,10 @@ fn skip_reason_name(reason: SkipReason) -> &'static str {
     }
 }
 
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// The text records of every text stream, in file order.
 fn text_records(streams: &[Stream]) -> Result<Vec<TextStream>, String> {
     streams
@@ -125,6 +129,10 @@ pub(crate) fn info(file: &Path, as_json: bool) {
     let scale = reader
         .effective_scale()
         .unwrap_or_else(|e| refused(file, "calibration", &e));
+    let source_revision = reader
+        .descriptor()
+        .unwrap_or_else(|e| refused(file, "source revision", &e))
+        .source;
     let spatial_index = reader
         .spatial_directory()
         .unwrap_or_else(|e| refused(file, "spatial directory", &e))
@@ -194,37 +202,44 @@ pub(crate) fn info(file: &Path, as_json: bool) {
             })
             .collect();
         let capabilities: Vec<u32> = manifest.capabilities.iter().map(|c| c.get()).collect();
-        println!(
-            "{}",
-            json!({
-                "v": 1,
-                "kind": "pvec",
-                "path": file.display().to_string(),
-                "producer_id": manifest.producer_id,
-                "producer_version": manifest.producer_version,
-                "metres_per_unit": manifest.metres_per_unit,
-                "bounds": { "min": manifest.bounds.min, "max": manifest.bounds.max },
-                "capabilities": capabilities,
-                "entities": entities,
-                "streams": streams,
-                "skipped": skipped,
-                "layers": layers,
-                "text_records": texts,
-                "background_fills": background_fills,
-                "links": links
-                    .iter()
-                    .map(|l| json!({
-                        "entity": l.entity.index(),
-                        "uri": l.uri,
-                        "description": l.description,
-                    }))
-                    .collect::<Vec<Value>>(),
-                "rasters": rasters,
-                "spatial_index": spatial_index,
-                "scale": scale,
-                "georeference": georeference,
-            })
-        );
+        let mut document = json!({
+            "v": 1,
+            "kind": "pvec",
+            "path": file.display().to_string(),
+            "producer_id": manifest.producer_id,
+            "producer_version": manifest.producer_version,
+            "metres_per_unit": manifest.metres_per_unit,
+            "bounds": { "min": manifest.bounds.min, "max": manifest.bounds.max },
+            "capabilities": capabilities,
+            "entities": entities,
+            "streams": streams,
+            "skipped": skipped,
+            "layers": layers,
+            "text_records": texts,
+            "background_fills": background_fills,
+            "links": links
+                .iter()
+                .map(|l| json!({
+                    "entity": l.entity.index(),
+                    "uri": l.uri,
+                    "description": l.description,
+                }))
+                .collect::<Vec<Value>>(),
+            "rasters": rasters,
+            "spatial_index": spatial_index,
+            "scale": scale,
+            "georeference": georeference,
+        });
+        if let Some(r) = &source_revision {
+            document["source_revision"] = json!({
+                "source_digest": hex(&r.source_digest),
+                "source_length": r.source_length,
+                "producer_params": hex(&r.producer_params),
+                "source_kind": r.source_kind,
+                "label": r.label,
+            });
+        }
+        println!("{document}");
         return;
     }
 
@@ -310,6 +325,16 @@ pub(crate) fn info(file: &Path, as_json: bool) {
             println!("Scale: {metres_per_unit} m per unit (manifest)");
         }
         _ => println!("Scale: unknown"),
+    }
+    if let Some(r) = &source_revision {
+        println!(
+            "Source revision: {} bytes, sha256 {}, params {}, kind {}, label {:?}",
+            r.source_length,
+            hex(&r.source_digest),
+            hex(&r.producer_params),
+            r.source_kind,
+            r.label
+        );
     }
     match georeference {
         Some(g) => println!(
