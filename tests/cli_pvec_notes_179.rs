@@ -121,7 +121,7 @@ fn drawing(dir: &Path, geo: Option<GeoData>) -> PathBuf {
             .map(|b| b.handle)
             .unwrap_or_default();
         let h = g.handle;
-        doc.objects.insert(h, ObjectType::GeoData(g));
+        doc.objects.insert(h, ObjectType::GeoData(Box::new(g)));
     }
     let path = dir.join("plan.dwg");
     fs::write(&path, DwgWriter::write_to_vec(&doc).expect("write")).unwrap();

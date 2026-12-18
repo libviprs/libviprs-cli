@@ -17,7 +17,9 @@ fn packages<'a>(lock: &'a str, name: &str) -> Vec<&'a str> {
 fn problems(lock: &str) -> Vec<String> {
     let mut out = Vec::new();
     for block in packages(lock, "acadrust") {
-        out.push(format!("a package named acadrust is in the lockfile: {block}"));
+        out.push(format!(
+            "a package named acadrust is in the lockfile: {block}"
+        ));
     }
     let ours = packages(lock, "libviprs-acadrust");
     if ours.is_empty() {

@@ -20,8 +20,8 @@ fn the_pinned_registry_lists_background_fill_and_entity_link() {
 }
 
 #[test]
-fn the_pinned_format_version_is_1_4_0() {
-    assert_eq!(FORMAT_VERSION, Version::new(1, 4, 0));
+fn the_pinned_format_version_is_1_6_0() {
+    assert_eq!(FORMAT_VERSION, Version::new(1, 6, 0));
 }
 
 #[test]

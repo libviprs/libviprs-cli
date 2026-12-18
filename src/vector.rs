@@ -20,10 +20,9 @@
 //! The contract in the README applies unchanged: 0 success, 1 operational
 //! failure, 2 usage mistake, 130 interrupted. Specifically for this family:
 //!
-//! * a build with no DWG reader (`dwg-acadrust`, or the experimental
-//!   `dwg-acadsharp`) cannot read a DWG, and says so with exit 1 and the
-//!   feature to rebuild with, as a missing codec does. Asking for a reader this
-//!   build left out with `--provider` says which feature brings it back.
+//! * a build with no DWG reader (`dwg-acadrust`) cannot read a DWG, and says so with exit 1 and the
+//!   feature to rebuild with, as a missing codec does. Asking for the reader with `--provider
+//!   acadrust` in such a build says the same.
 //!   `info` and `validate` read a PMTiles file and work in every build.
 //! * `validate` exits 1 when it finds something wrong with the archive.
 //! * `build` and `report` stopped by Ctrl-C exit 130, and one stopped by
@@ -100,8 +99,6 @@ enum VectorCommand {
 enum Provider {
     /// The pure Rust reader, the default (the `dwg-acadrust` feature).
     Acadrust,
-    /// The ACadSharp native library, experimental (the `dwg-acadsharp` feature).
-    Acadsharp,
 }
 
 /// The flags every command that opens a drawing takes.
@@ -110,10 +107,8 @@ struct DrawingArgs {
     /// The drawing (a DWG).
     input: PathBuf,
 
-    /// Open the drawing under the hardened provider limits. ACadSharp bounds a
-    /// quarter of a gigabyte of input, ten million entities, strings,
-    /// polylines, nesting depth and output; acadrust refuses an input over a
-    /// quarter of a gigabyte before it reads it.
+    /// Open the drawing under the hardened provider limits: acadrust refuses an
+    /// input over a quarter of a gigabyte before it reads it.
     ///
     /// Use it for a drawing somebody else made. The default sets no bound,
     /// which is right for your own files. The reader is still not a sandbox,
@@ -121,12 +116,9 @@ struct DrawingArgs {
     #[arg(long)]
     hardened: bool,
 
-    /// Which DWG reader: `acadrust` (pure Rust, needs no native library) or
-    /// `acadsharp` (EXPERIMENTAL, needs the native ACadSharp library).
-    ///
-    /// When omitted this is acadrust, or ACadSharp in a build that has only
-    /// that one. A reader this build left out exits 1 and names the feature to
-    /// rebuild with.
+    /// Which DWG reader: `acadrust` (pure Rust, needs no native library), which is
+    /// also what runs when this is omitted. A build without it exits 1 and names
+    /// the feature to rebuild with.
     #[arg(long, value_enum, value_name = "PROVIDER")]
     provider: Option<Provider>,
 
@@ -134,51 +126,34 @@ struct DrawingArgs {
     #[arg(long)]
     json: bool,
 
-    /// Deepest INSERT nesting either reader follows. acadrust's default is 64; ACadSharp sets
-    /// none unless `--hardened` (64).
-    ///
-    /// The two readers count nesting their own way. On plain nested INSERTs they agree: a
-    /// drawing nested six deep is refused at 5 and read at 6 by both. On some drawings ACadSharp
-    /// counts deeper than acadrust does (one of the test drawings needs 3 under ACadSharp and 1
-    /// under acadrust), so leave room when you switch readers.
+    /// Deepest INSERT nesting the reader follows. The default is 64.
     #[arg(
         long,
         value_name = "N",
         help_heading = "Reader limits (layered over --hardened)",
         value_parser = clap::value_parser!(u32).range(1..)
     )]
-    #[cfg_attr(
-        not(any(feature = "dwg-acadrust", feature = "dwg-acadsharp")),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(feature = "dwg-acadrust"), allow(dead_code))]
     max_block_depth: Option<u32>,
 
-    /// Most entities either reader looks at, nested expansion included. acadrust's default is
-    /// 20 million; ACadSharp sets none unless `--hardened` (10 million).
+    /// Most entities the reader looks at, nested expansion included. The default is 20 million.
     #[arg(
         long,
         value_name = "N",
         help_heading = "Reader limits (layered over --hardened)",
         value_parser = clap::value_parser!(u64).range(1..)
     )]
-    #[cfg_attr(
-        not(any(feature = "dwg-acadrust", feature = "dwg-acadsharp")),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(feature = "dwg-acadrust"), allow(dead_code))]
     max_entities: Option<u64>,
 
-    /// Most points in one polyline, for either reader. acadrust's default is 2^20; ACadSharp
-    /// sets none unless `--hardened` (a million).
+    /// Most points in one polyline. The default is 2^20.
     #[arg(
         long,
         value_name = "N",
         help_heading = "Reader limits (layered over --hardened)",
         value_parser = clap::value_parser!(u64).range(1..)
     )]
-    #[cfg_attr(
-        not(any(feature = "dwg-acadrust", feature = "dwg-acadsharp")),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(feature = "dwg-acadrust"), allow(dead_code))]
     max_polyline_points: Option<u64>,
 
     /// acadrust only: most control points in one spline. 2^20 by default.
@@ -238,37 +213,7 @@ struct DrawingArgs {
         value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..)
     )]
     max_name_bytes: Option<usize>,
-
-    /// ACadSharp only: largest input, refused before it is read. None unless `--hardened`
-    /// (256 MiB). acadrust's one input cap is `--hardened`.
-    #[arg(
-        long,
-        value_name = "BYTES",
-        help_heading = "Reader limits (layered over --hardened)",
-        value_parser = clap::value_parser!(u64).range(1..)
-    )]
-    max_input_bytes: Option<u64>,
-
-    /// ACadSharp only: longest string a text or warning record may carry. None unless
-    /// `--hardened` (1 MiB).
-    #[arg(
-        long,
-        value_name = "BYTES",
-        help_heading = "Reader limits (layered over --hardened)",
-        value_parser = clap::value_parser!(u64).range(1..)
-    )]
-    max_string_bytes: Option<u64>,
-
-    /// ACadSharp only: total bytes the decode may emit. None unless `--hardened` (2 GiB).
-    #[arg(
-        long,
-        value_name = "BYTES",
-        help_heading = "Reader limits (layered over --hardened)",
-        value_parser = clap::value_parser!(u64).range(1..)
-    )]
-    max_output_bytes: Option<u64>,
 }
-
 #[derive(clap::Args)]
 struct ViewsArgs {
     #[command(flatten)]
@@ -297,9 +242,7 @@ struct RunArgs {
     /// Stop after this long and leave nothing behind. A bare number is
     /// seconds, and `ms`, `s`, `m` and `h` are understood: `90`, `500ms`, `2m`.
     ///
-    /// The clock covers the decode and the tiling. ACadSharp's native reader
-    /// cannot be interrupted inside one record, so with it the run stops at the
-    /// first primitive after the deadline, which is soon but not instant. Exit 1.
+    /// The clock covers the decode and the tiling. Exit 1.
     #[arg(long, value_name = "DURATION", value_parser = parse_duration)]
     timeout: Option<Duration>,
 
@@ -505,7 +448,7 @@ pub(crate) fn classify(error: &ConvertError, timeout: Option<Duration>) -> Failu
     match error {
         ConvertError::ProviderNotBuilt => Failure::Operational(
             "this build has no DWG provider, so it cannot read a drawing. Rebuild with \
-             `--features dwg-acadrust` (or the experimental `dwg-acadsharp`); `vector info` \
+             `--features dwg-acadrust` ; `vector info` \
              and `vector validate` still work"
                 .to_owned(),
         ),
@@ -532,7 +475,7 @@ pub(crate) fn classify(error: &ConvertError, timeout: Option<Duration>) -> Failu
 
 /// An error and every cause under it, joined with `: `.
 ///
-/// A provider failure is `the acadsharp decoder failed` and keeps the reason
+/// A provider failure keeps the reason
 /// (`a limit was exceeded`, `corrupt input`) as its source. Printing only the top
 /// of the chain left someone who passed `--hardened` unable to tell a drawing
 /// the limits refused from one that is not a drawing.
@@ -578,57 +521,10 @@ pub(crate) fn run(args: VectorArgs) {
 /// Opens the drawing through the reader `--provider` names, or the library's own choice, held to
 /// `--hardened` with the per-limit flags written over it.
 fn with_drawing<T>(args: &DrawingArgs, then: impl FnOnce(&dyn CadDrawing) -> T) -> T {
-    // A plain run reads with acadrust when this build has it, as `default_decoder` chooses.
-    let kind = match args.provider {
-        Some(Provider::Acadrust) => ProviderKind::Acadrust,
-        Some(Provider::Acadsharp) => ProviderKind::AcadSharp,
-        None if cfg!(feature = "dwg-acadrust") => ProviderKind::Acadrust,
-        None => ProviderKind::AcadSharp,
-    };
-    // A limit the chosen reader has no field for would otherwise be dropped without a word.
-    let (foreign, owner, reader, hint) = if kind == ProviderKind::Acadrust {
-        (
-            vec![
-                ("--max-input-bytes", args.max_input_bytes.is_some()),
-                ("--max-string-bytes", args.max_string_bytes.is_some()),
-                ("--max-output-bytes", args.max_output_bytes.is_some()),
-            ],
-            "acadsharp",
-            "acadrust",
-            "pass `--provider acadsharp` to read with ACadSharp, or `--hardened` for acadrust's own \
-             256 MiB input cap",
-        )
-    } else {
-        (
-            vec![
-                (
-                    "--max-spline-control-points",
-                    args.max_spline_control_points.is_some(),
-                ),
-                ("--max-spline-knots", args.max_spline_knots.is_some()),
-                ("--max-insert-grid", args.max_insert_grid.is_some()),
-                (
-                    "--max-expanded-instances",
-                    args.max_expanded_instances.is_some(),
-                ),
-                ("--max-alloc-bytes", args.max_alloc_bytes.is_some()),
-                ("--max-name-bytes", args.max_name_bytes.is_some()),
-            ],
-            "acadrust",
-            "acadsharp",
-            "drop it, or pass `--provider acadrust`",
-        )
-    };
-    if let Some((flag, _)) = foreign.iter().find(|(_, set)| *set) {
-        usage_error(
-            &format!("{flag} is a limit of the {owner} reader, and this run reads with {reader}"),
-            hint,
-        );
-    }
     if !args.input.exists() {
         operational_error(&format!("{} does not exist", args.input.display()));
     }
-    let decoder: Result<Box<dyn CadDecoder>, ConvertError> = match kind {
+    let decoder: Result<Box<dyn CadDecoder>, ConvertError> = match ProviderKind::Acadrust {
         #[cfg(feature = "dwg-acadrust")]
         ProviderKind::Acadrust => {
             use libviprs::cad::acadrust::AcadrustDecoder;
@@ -639,27 +535,6 @@ fn with_drawing<T>(args: &DrawingArgs, then: impl FnOnce(&dyn CadDrawing) -> T) 
             };
             Ok(Box::new(base.with_limits(source_limits(args))))
         }
-        #[cfg(feature = "dwg-acadsharp")]
-        ProviderKind::AcadSharp => {
-            use libviprs::cad::acadsharp::{AcadSharpDecoder, ProviderLimits};
-            let mut limits = if args.hardened {
-                ProviderLimits::hardened()
-            } else {
-                ProviderLimits::default()
-            };
-            limits.max_block_depth = args
-                .max_block_depth
-                .map(u64::from)
-                .or(limits.max_block_depth);
-            limits.max_entities = args.max_entities.or(limits.max_entities);
-            limits.max_polyline_points = args.max_polyline_points.or(limits.max_polyline_points);
-            limits.max_input_bytes = args.max_input_bytes.or(limits.max_input_bytes);
-            limits.max_string_bytes = args.max_string_bytes.or(limits.max_string_bytes);
-            limits.max_output_bytes = args.max_output_bytes.or(limits.max_output_bytes);
-            AcadSharpDecoder::new()
-                .map(|d| Box::new(d.with_limits(limits)) as Box<dyn CadDecoder>)
-                .map_err(ConvertError::from)
-        }
         _ => Err(ConvertError::ProviderNotBuilt),
     };
     let decoder = match (decoder, args.provider) {
@@ -667,10 +542,6 @@ fn with_drawing<T>(args: &DrawingArgs, then: impl FnOnce(&dyn CadDrawing) -> T) 
         (Err(ConvertError::ProviderNotBuilt), Some(Provider::Acadrust)) => operational_error(
             "this build has no acadrust provider. Rebuild with `--features dwg-acadrust` (a \
              `--no-default-features` build leaves it out)",
-        ),
-        (Err(ConvertError::ProviderNotBuilt), Some(Provider::Acadsharp)) => operational_error(
-            "this build has no ACadSharp provider (experimental). Rebuild with `--features \
-             dwg-acadsharp`",
         ),
         (Err(e), _) => fail(classify(&e, None)),
     };
@@ -1258,7 +1129,6 @@ mod tests {
             panic!("a missing provider is operational");
         };
         assert!(m.contains("--features dwg-acadrust"), "{m}");
-        assert!(m.contains("experimental `dwg-acadsharp`"), "{m}");
     }
 
     /// libviprs-cli#123: `views --json` forwards the core's `view_json`, and a

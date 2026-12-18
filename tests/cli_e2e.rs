@@ -146,7 +146,6 @@ fn expected_features() -> Vec<&'static str> {
     [
         ("avif", cfg!(feature = "avif")),
         ("dwg-acadrust", cfg!(feature = "dwg-acadrust")),
-        ("dwg-acadsharp", cfg!(feature = "dwg-acadsharp")),
         ("jbig2", cfg!(feature = "jbig2")),
         ("jp2k", cfg!(feature = "jp2k")),
         ("jxl", cfg!(feature = "jxl")),

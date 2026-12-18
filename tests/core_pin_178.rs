@@ -29,7 +29,8 @@ fn the_core_pin_is_libviprs_main_1771d642() {
             "{file} still names the core at 785c8a7b"
         );
         assert!(
-            text.contains(&format!("rev = \"{CORE}")) || file == "Cargo.lock" && text.contains(&format!("libviprs?rev={CORE}")),
+            text.contains(&format!("rev = \"{CORE}"))
+                || file == "Cargo.lock" && text.contains(&format!("libviprs?rev={CORE}")),
             "{file} does not name libviprs main {CORE}"
         );
     }

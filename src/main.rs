@@ -134,10 +134,8 @@ enum Command {
     /// Turn a DWG into a vector PMTiles archive, and inspect or check one.
     ///
     /// `views`, `build` and `report` read a drawing and need a build with a DWG
-    /// reader: acadrust (the `dwg-acadrust` feature, on by default) or the
-    /// experimental ACadSharp (`dwg-acadsharp`, chosen with `--provider
-    /// acadsharp`). `info` and `validate` read a PMTiles file and work in every
-    /// build.
+    /// reader: acadrust (the `dwg-acadrust` feature, on by default). `info` and
+    /// `validate` read a PMTiles file and work in every build.
     Vector(Box<vector::VectorArgs>),
 
     /// Turn a DWG into `.pvec` files, one per paper layout, and look inside a
@@ -1837,7 +1835,7 @@ struct ArchiveWalk {
 
 /// Open an archive for reading, or exit 1 saying why not.
 fn open_archive(path: &Path) -> Reader<FileRangeReader> {
-    match Reader::try_open(path) {
+    match Reader::open(path) {
         Ok(reader) => reader,
         Err(e) => operational_error(&format!("reading {}: {e}", path.display())),
     }
@@ -2346,7 +2344,7 @@ fn run_pmtiles_pack(args: PmtilesPackArgs) {
             "only an xyz or google tree can be packed",
         );
     }
-    if let Err(e) = libviprs::pmtiles::TileType::try_from_tile_format(format) {
+    if let Err(e) = libviprs::pmtiles::TileType::from_tile_format(format) {
         refuse(
             &format!(
                 "--format {} cannot go in an archive: {e}",

@@ -17,47 +17,17 @@ path = "src/main.rs"
 
 [features]
 default = ["pdfium", "pvec-raster", "dwg-acadrust", "pvec-convert"]
-# Vector-PDF rasterisation via PDFium (`viprs pyramid <file>.pdf --render`).
-# On by default so the shipped binary keeps the `--render` path; build with
-# `--no-default-features` to produce a pdfium-free (and pvec-free) binary that links no
-# `pdfium-render`/native `libpdfium` (embedded-image extraction and `pdf`
-# info still work — those are pure-Rust `lopdf` paths). Enables the core
-# crate's `pdfium` feature, which is what pulls in `pdfium-render`.
 pdfium = ["libviprs/pdfium"]
-# Links PDFium statically rather than binding `libpdfium.so` at runtime. The
-# link needs a static `libpdfium.a` and `PDFIUM_STATIC_LIB_PATH` pointing at
-# it (see the pdfium-render docs), which is why it is not in `full` below.
 pdfium-static = ["pdfium", "libviprs/pdfium-static"]
 s3 = ["libviprs/s3"]
-# The injected-backend object-store seam on its own. `s3` is the core's
-# deprecated alias for it and stays here for the `s3://` sink arm, but a build
-# that wants the seam should not have to ask for S3 by name to get it.
 object-store-sink = ["libviprs/object-store-sink"]
 packfile = ["libviprs/packfile"]
 tracing = ["libviprs/tracing", "dep:tracing-subscriber", "dep:tracing"]
-# The four decoders the core keeps off by default. Without one, viprs refuses
-# that format with exit 1 and a message naming the feature to rebuild with
-# (`src/input.rs`), and `viprs features` says which ones this binary has.
 avif = ["libviprs/avif"]
 svg = ["libviprs/svg"]
 jxl = ["libviprs/jxl"]
 jp2k = ["libviprs/jp2k"]
-# The default DWG reader behind `viprs vector views|build|report`: the pure Rust
-# acadrust reader, which needs no native library (libviprs-cli#140). It comes from
-# libviprs's own fork, pinned by revision through the core and never from a registry.
-# Without it, and without `dwg-acadsharp`, those three commands exit 1 and name the
-# feature; `vector info` and `vector validate` read a PMTiles file and work either way.
 dwg-acadrust = ["libviprs/dwg-acadrust"]
-# The EXPERIMENTAL DWG reader, chosen with `viprs vector ... --provider acadsharp`:
-# ACadSharp through `acadsharp-rs`, over a NativeAOT archive that crate's build script
-# links (it finds one through ACADSHARP_NATIVE_DIR and downloads nothing). It stays in
-# `full` so the native lane keeps compiling and running, but acadrust is the default.
-dwg-acadsharp = ["libviprs/dwg-acadsharp"]
-# The `.pvec` raster commands: `viprs pyramid --storage pvec`, `viprs pmtiles to-pvec` and
-# `viprs pvec rasters`. On by default, since PVec is public and the crates are plain git
-# dependencies that fetch with no token. A `--no-default-features` build leaves them out; those
-# commands then exit 1 and name this feature, and every usage error they have is still reported
-# (exit 2).
 pvec-raster = [
     "libviprs/pvec-raster",
     "dep:pvec-facade",
@@ -65,29 +35,10 @@ pvec-raster = [
     "dep:pvec-container",
     "dep:pvec-components",
 ]
-# `viprs pvec convert`: a DWG to one `.pvec` per paper layout, one layout, or model space
-# (libviprs#1566). The core's `pvec-convert` brings its writer and the acadrust reader with it, so
-# this turns `dwg-acadrust` on too. On by default; without it the command exits 1 and names it.
 pvec-convert = ["libviprs/pvec-convert", "dwg-acadrust"]
-# `viprs pvec thumbnail` and `viprs pvec convert --thumbnail`: a PNG of a sheet, strokes only (no
-# text, no fills), from the core's `pvec::thumbnail` (libviprs#1629). It pulls the core's rasteriser
-# in through `svg`, so it is in `full` and not in the default build; without it both exit 1 and name
-# this feature, and a usage mistake is still exit 2 (libviprs-cli#150).
 pvec-raster-thumbnail = ["libviprs/pvec-raster-thumbnail", "pvec-convert", "svg"]
-# `viprs pvec export FILE OUT --format gml|gpkg|mvt|pmtiles|step`: PVec's interchange writers and the
-# fidelity report that says what each one did to the geometry (libviprs-cli#154). The crate is a direct
-# dependency at the revision the core pins, since libviprs neither uses nor re-exports it. It is in `full`
-# and not in `default`; without it the command exits 1 and names this feature, and a usage mistake is
-# still exit 2.
 pvec-export = ["pvec-raster", "dep:pvec-interchange"]
-# JBIG2 image streams in a PDF page for `viprs pvec convert PAGE.pdf` (libviprs-cli#151): the core's pure
-# Rust decoder. Not in `default`, and not in `full` either: the core keeps it out of its own default until
-# 24 hours of its fuzz target run clean, and `full` is what gets shipped and tested as "everything". Without
-# it a page whose images are JBIG2 exits 1 and names this feature.
 jbig2 = ["libviprs/jbig2"]
-# Everything above except `pdfium-static` and `jbig2`. `pdfium-static` trades the runtime-binding
-# pdfium path for a link-time one and cannot be on for a build that has no
-# static libpdfium to link.
 full = [
     "pdfium",
     "s3",
@@ -99,7 +50,6 @@ full = [
     "jxl",
     "jp2k",
     "dwg-acadrust",
-    "dwg-acadsharp",
     "pvec-raster",
     "pvec-convert",
     "pvec-raster-thumbnail",
@@ -109,53 +59,32 @@ full = [
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-# SIGINT -> CancelToken, so Ctrl-C stops a pyramid at a tile boundary and
-# leaves a job `--resume` can finish (libviprs-cli#66).
 ctrlc = "3"
-# The vector path (`viprs vector`, libviprs#1035) is not in a release of the
-# core yet, so this pins a core commit that carries it, and the acadrust decoder
-# and `decoder_for` (libviprs#1485), and `PvecLayoutSet` for `viprs pvec convert` (libviprs#1564).
-# Pinned by rev; never from a registry. The core's own
-# default features are off here, so `dwg-acadrust` above is what turns the
-# default reader on, the way `pdfium` does for PDFium.
-libviprs = { git = "https://github.com/libviprs/libviprs", rev = "785c8a7beab0426c0fa68526bd22f0f2ea086949", default-features = false }
-# PVec's facade and capability registry, for `viprs pyramid --storage pvec`, `viprs pmtiles
-# to-pvec` and `viprs pvec rasters` (libviprs-cli#130). The revision is the one the core pins
-# (`pvec-facade` in libviprs's own Cargo.toml), so both name one `PvecWriter`; moving it means
-# moving the core's first. PVec is public, so these are plain git dependencies, and the
-# `pvec-raster` feature that enables them is a default one (libviprs-cli#134).
-pvec-facade = { package = "pvec", git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0", features = ["unstable-stream"], optional = true }
-pvec-capabilities = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0", optional = true }
-# `viprs pvec validate` (libviprs-cli#148) gives PVec's own verdict, which is the container's
-# validation (structure, limits, block checksums, the artifact digest, each raster's tiles) and the
-# calibration's CAL-11 residual check. The facade exposes neither, so these two name the crates
-# that do. Same revision as the facade, and both were already in the lock through it.
-pvec-container = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0", optional = true }
-pvec-components = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0", optional = true }
-# `viprs pvec export` (libviprs-cli#154): the GML, GeoPackage, vector tile, PMTiles and STEP writers and the
-# fidelity report. Same revision as the facade, so the curves the facade reads are the type these write.
-pvec-interchange = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0", optional = true }
+libviprs = { git = "https://github.com/libviprs/libviprs", rev = "1771d642ac64b2c9baa628653164cb2ef2dbdd44", default-features = false }
+pvec-facade = { package = "pvec-facade", version = "=0.2.0", features = ["unstable-stream"], optional = true }
+pvec-capabilities = { version = "=0.2.0", optional = true }
+pvec-container = { version = "=0.2.0", optional = true }
+pvec-components = { version = "=0.2.0", optional = true }
+pvec-interchange = { git = "https://github.com/libviprs/pvec", rev = "6a292ee1cddc4680f542907bb56b9f9294aeb754", optional = true }
 serde_json = { version = "1", features = ["preserve_order"] }
 tracing = { version = "0.1", optional = true }
 tracing-subscriber = { version = "0.3", optional = true, features = ["env-filter", "fmt"] }
 
 [dev-dependencies]
-# `tests/cli_plot_157.rs` writes its model-space drawing with acadrust, the same fork at the same revision
-# the core pins, and reads the plotted PDFs with lopdf and builds a CTB that inflates past the bound with
-# flate2: no real drawing is committed, every file is made in the test (libviprs-cli#157).
-acadrust = { git = "https://github.com/libviprs/acadrust", rev = "61bfc1c6ed6b9284f64df1b682ac29dab4082c80", version = "0.6.8" }
+acadrust = { package = "libviprs-acadrust", version = "=0.1.0" }
 flate2 = "1"
 lopdf = "0.36"
-# The independent checks of `viprs pvec export` (libviprs-cli#154): a real SQLite opens the GeoPackage and an
-# XML parser reads the GML, neither of them the writer's own code.
 rusqlite = { version = "0.32", features = ["bundled"] }
 roxmltree = "0.21"
-# The tests build the drawings the raster joins; the facade does not re-export the curve
-# constructors. Same revision as the facade above.
-pvec-geometry = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0" }
-# PVec's own validator, the oracle `pvec validate` is held to (libviprs-cli#148): the `pvec`
-# command line tool's library half, called from the tests and never from viprs, so the verdict
-# the tests compare against is PVec's code and not a copy of viprs's calls.
-pvec-conformance = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0" }
-# PVec's hostile raster corpus: a file whose only fault is a tile the reader refuses.
-pvec-testkit = { git = "https://github.com/libviprs/pvec", rev = "544afaf8ee07e75bcb4575c861ced01a3a700fc0" }
+pvec-geometry = { version = "=0.2.0" }
+pvec-conformance = { git = "https://github.com/libviprs/pvec", rev = "6a292ee1cddc4680f542907bb56b9f9294aeb754" }
+pvec-testkit = { git = "https://github.com/libviprs/pvec", rev = "6a292ee1cddc4680f542907bb56b9f9294aeb754" }
+
+[patch."https://github.com/libviprs/pvec"]
+pvec-numeric = { version = "=0.2.0" }
+pvec-geometry = { version = "=0.2.0" }
+pvec-entity = { version = "=0.2.0" }
+pvec-capabilities = { version = "=0.2.0" }
+pvec-facade = { version = "=0.2.0" }
+pvec-container = { version = "=0.2.0" }
+pvec-components = { version = "=0.2.0" }

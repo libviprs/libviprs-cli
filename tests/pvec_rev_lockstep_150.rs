@@ -1,4 +1,3 @@
-
 use std::path::{Path, PathBuf};
 
 const PVEC_REPO: &str = "https://github.com/libviprs/pvec";
@@ -73,8 +72,12 @@ fn every_pvec_pin_here_is_the_one_the_pinned_core_names() {
     let core_path = pinned_core_manifest(&rev);
     let core = std::fs::read_to_string(&core_path).expect("the pinned core's manifest is readable");
     let theirs = pvec_pins(&core);
-    let registry: Vec<&(String, String)> = theirs.iter().filter(|(_, p)| p.starts_with('=')).collect();
-    assert!(!registry.is_empty(), "the core at {rev} names no registry PVec crate");
+    let registry: Vec<&(String, String)> =
+        theirs.iter().filter(|(_, p)| p.starts_with('=')).collect();
+    assert!(
+        !registry.is_empty(),
+        "the core at {rev} names no registry PVec crate"
+    );
 
     let mine = pvec_pins(&mine);
     assert!(!mine.is_empty(), "this crate names no PVec dependency");
@@ -85,7 +88,8 @@ fn every_pvec_pin_here_is_the_one_the_pinned_core_names() {
     for (name, have) in &mine {
         match theirs.iter().find(|(n, _)| n == name) {
             Some((_, want)) => assert_eq!(
-                have, want,
+                have,
+                want,
                 "{name} is {have} here, and the core at {rev} ({}) has {want}",
                 core_path.display()
             ),

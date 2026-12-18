@@ -300,6 +300,8 @@ fn drawing(dir: &Path) -> PathBuf {
     ole.is_paper_space = true;
     ole.envelope = OleFrameEnvelope::Geometry {
         marker: 0x0080,
+        upper_right: Vector3::new(0.0, 0.0, 0.0),
+        lower_left: Vector3::new(0.0, 0.0, 0.0),
         extension_records: Vec::new(),
     };
     let mut root = CompoundStorage::root();
