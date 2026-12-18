@@ -1,69 +1,71 @@
-//! acadrust is never resolved from a registry (libviprs-cli#142, the CLI half of libviprs#1486).
+//! libviprs-cli#192: acadrust comes from the registry as `libviprs-acadrust` at the version the core takes.
 //!
-//! The reader comes from libviprs's own fork, pinned by revision through the core. The core
-//! commits no `Cargo.lock`, so only this crate can hold the real resolution: every `acadrust`
-//! package in the committed lockfile must be the fork at a full revision.
+//! The core commits no `Cargo.lock`, so only this crate can hold the real resolution: the committed
+//! lockfile has `libviprs-acadrust` from the registry at 0.1.0, and no package named `acadrust` at all,
+//! neither the old git fork nor the upstream registry crate.
 
-const FORK: &str = "git+https://github.com/libviprs/acadrust?rev=";
+const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
+const VERSION: &str = "0.1.0";
 
-/// What is wrong with the `acadrust` packages in a lockfile, one line each. Empty when sound.
+fn packages<'a>(lock: &'a str, name: &str) -> Vec<&'a str> {
+    let wanted = format!("name = \"{name}\"");
+    lock.split("[[package]]")
+        .filter(|block| block.lines().any(|l| l.trim() == wanted))
+        .collect()
+}
+
 fn problems(lock: &str) -> Vec<String> {
     let mut out = Vec::new();
-    for block in lock.split("[[package]]") {
-        if !block.lines().any(|l| l.trim() == "name = \"acadrust\"") {
-            continue;
+    for block in packages(lock, "acadrust") {
+        out.push(format!("a package named acadrust is in the lockfile: {block}"));
+    }
+    let ours = packages(lock, "libviprs-acadrust");
+    if ours.is_empty() {
+        out.push("the lockfile has no libviprs-acadrust; the default reader is gone".to_owned());
+    }
+    for block in ours {
+        let line = |key: &str| {
+            block
+                .lines()
+                .find_map(|l| l.trim().strip_prefix(key))
+                .and_then(|s| s.strip_suffix('"'))
+                .map(str::to_owned)
+        };
+        if line("source = \"").as_deref() != Some(CRATES_IO) {
+            out.push(format!("libviprs-acadrust is not from crates.io: {block}"));
         }
-        let source = block
-            .lines()
-            .find_map(|l| l.trim().strip_prefix("source = \""))
-            .and_then(|s| s.strip_suffix('"'));
-        match source {
-            None => out.push("acadrust has no source".to_owned()),
-            Some(s) => match s.strip_prefix(FORK) {
-                Some(rest) => {
-                    let rev = rest.split('#').next().unwrap_or("");
-                    if rev.len() != 40 || !rev.bytes().all(|b| b.is_ascii_hexdigit()) {
-                        out.push(format!("acadrust is not pinned by a full revision: {s}"));
-                    }
-                }
-                None => out.push(format!("acadrust is not the libviprs fork: {s}")),
-            },
+        if line("version = \"").as_deref() != Some(VERSION) {
+            out.push(format!("libviprs-acadrust is not {VERSION}: {block}"));
         }
     }
     out
 }
 
 #[test]
-fn the_committed_lockfile_has_acadrust_from_the_fork_by_revision() {
-    let lock = include_str!("../Cargo.lock");
-    assert!(
-        lock.contains("name = \"acadrust\""),
-        "the lockfile has no acadrust; the default reader is gone"
+fn the_committed_lockfile_has_libviprs_acadrust_from_the_registry_and_no_other_acadrust() {
+    assert_eq!(
+        problems(include_str!("../Cargo.lock")),
+        Vec::<String>::new()
     );
-    assert_eq!(problems(lock), Vec::<String>::new());
 }
 
 #[test]
-fn a_registry_copy_is_caught() {
-    let lock = "[[package]]\nname = \"acadrust\"\nversion = \"0.5.5\"\n\
+fn the_old_git_fork_is_caught() {
+    let lock = "[[package]]\nname = \"acadrust\"\nversion = \"0.6.8\"\n\
+source = \"git+https://github.com/libviprs/acadrust?rev=61bfc1c6ed6b9284f64df1b682ac29dab4082c80#61bfc1c6\"\n\n\
+[[package]]\nname = \"libviprs-acadrust\"\nversion = \"0.1.0\"\n\
 source = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
     assert_eq!(problems(lock).len(), 1);
 }
 
 #[test]
-fn a_branch_a_short_rev_or_no_source_is_caught() {
-    let branch = "[[package]]\nname = \"acadrust\"\nsource = \"git+https://github.com/libviprs/acadrust?branch=main#abc\"\n";
-    let short = "[[package]]\nname = \"acadrust\"\nsource = \"git+https://github.com/libviprs/acadrust?rev=f1e00c11#f1e00c11\"\n";
-    let none = "[[package]]\nname = \"acadrust\"\nversion = \"0.6.8\"\n";
-    let other = "[[package]]\nname = \"acadrust\"\nsource = \"git+https://github.com/hakanaktt/acadrust?rev=f1e00c11f6371c8cfcff2c726620a51a45a2ad1b#f1e00c11\"\n";
-    for lock in [branch, short, none, other] {
+fn a_missing_wrong_version_or_git_libviprs_acadrust_is_caught() {
+    let none = "[[package]]\nname = \"serde\"\n";
+    let old = "[[package]]\nname = \"libviprs-acadrust\"\nversion = \"0.0.9\"\n\
+source = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
+    let git = "[[package]]\nname = \"libviprs-acadrust\"\nversion = \"0.1.0\"\n\
+source = \"git+https://github.com/libviprs/acadrust?rev=abc#abc\"\n";
+    for lock in [none, old, git] {
         assert_eq!(problems(lock).len(), 1, "{lock}");
     }
-}
-
-#[test]
-fn a_second_registry_copy_beside_the_fork_is_caught() {
-    let lock = "[[package]]\nname = \"acadrust\"\nsource = \"git+https://github.com/libviprs/acadrust?rev=f1e00c11f6371c8cfcff2c726620a51a45a2ad1b#f1e00c11\"\n\n\
-[[package]]\nname = \"acadrust\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
-    assert_eq!(problems(lock).len(), 1);
 }

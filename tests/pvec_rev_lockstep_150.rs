@@ -1,33 +1,27 @@
-//! libviprs-cli#150: the pvec revision this crate names is the one the pinned core names.
-//!
-//! `pvec-facade`, `pvec-capabilities`, `pvec-container` and `pvec-components` here have to resolve to
-//! the same PVec commit as the core's own, or the core's `PvecWriter` and the one the CLI reads back
-//! with are two different types and a conversion is checked by a reader that is not the writer's.
-//! Moving the core pin moves that revision with it, and nothing but this file says so when it is
-//! forgotten: cargo happily resolves two PVec commits side by side.
-//!
-//! The core's manifest is read from cargo's own checkout of the pinned revision, not from
-//! `../libviprs` (which the gate clones at main, and main moves on), so the comparison is always
-//! against the core this crate is built with.
 
 use std::path::{Path, PathBuf};
 
 const PVEC_REPO: &str = "https://github.com/libviprs/pvec";
 
-/// Every `rev` a dependency on the PVec repository names in a manifest, as (dependency, rev).
-fn pvec_revs(manifest: &str) -> Vec<(String, String)> {
+fn pvec_pins(manifest: &str) -> Vec<(String, String)> {
     manifest
         .lines()
-        .filter(|l| l.contains(&format!("git = \"{PVEC_REPO}\"")))
+        .filter(|l| !l.trim_start().starts_with('#'))
         .filter_map(|l| {
             let name = l.split('=').next()?.trim().to_owned();
-            let rev = l.split("rev = \"").nth(1)?.split('"').next()?.to_owned();
-            Some((name, rev))
+            if !name.starts_with("pvec-") {
+                return None;
+            }
+            if l.contains(&format!("git = \"{PVEC_REPO}\"")) {
+                let rev = l.split("rev = \"").nth(1)?.split('"').next()?;
+                return Some((name, format!("git:{rev}")));
+            }
+            let version = l.split("version = \"").nth(1)?.split('"').next()?;
+            Some((name, version.to_owned()))
         })
         .collect()
 }
 
-/// The rev of the `libviprs` dependency, as this crate's manifest names it.
 fn core_rev(manifest: &str) -> String {
     let line = manifest
         .lines()
@@ -40,7 +34,6 @@ fn core_rev(manifest: &str) -> String {
         .to_owned()
 }
 
-/// The pinned core's `Cargo.toml`, from cargo's checkout of that revision.
 fn pinned_core_manifest(rev: &str) -> PathBuf {
     let home = std::env::var_os("CARGO_HOME")
         .map(PathBuf::from)
@@ -73,48 +66,57 @@ fn pinned_core_manifest(rev: &str) -> PathBuf {
 }
 
 #[test]
-fn every_pvec_rev_here_is_the_one_the_pinned_core_names() {
+fn every_pvec_pin_here_is_the_one_the_pinned_core_names() {
     let mine = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"))
         .expect("Cargo.toml is readable");
     let rev = core_rev(&mine);
     let core_path = pinned_core_manifest(&rev);
     let core = std::fs::read_to_string(&core_path).expect("the pinned core's manifest is readable");
+    let theirs = pvec_pins(&core);
+    let registry: Vec<&(String, String)> = theirs.iter().filter(|(_, p)| p.starts_with('=')).collect();
+    assert!(!registry.is_empty(), "the core at {rev} names no registry PVec crate");
 
-    let theirs = pvec_revs(&core);
-    let mut distinct: Vec<&str> = theirs.iter().map(|(_, r)| r.as_str()).collect();
-    distinct.sort_unstable();
-    distinct.dedup();
-    assert_eq!(
-        distinct.len(),
-        1,
-        "the core at {rev} names more than one PVec rev: {theirs:?}"
-    );
-
-    let mine = pvec_revs(&mine);
+    let mine = pvec_pins(&mine);
     assert!(!mine.is_empty(), "this crate names no PVec dependency");
+    let git_revs: Vec<&str> = theirs
+        .iter()
+        .filter_map(|(_, p)| p.strip_prefix("git:"))
+        .collect();
     for (name, have) in &mine {
-        assert_eq!(
-            have,
-            distinct[0],
-            "{name} is at {have} here, and the core at {rev} ({}) is at {}",
-            core_path.display(),
-            distinct[0]
-        );
+        match theirs.iter().find(|(n, _)| n == name) {
+            Some((_, want)) => assert_eq!(
+                have, want,
+                "{name} is {have} here, and the core at {rev} ({}) has {want}",
+                core_path.display()
+            ),
+            None => {
+                let rev_here = have.strip_prefix("git:").unwrap_or_else(|| {
+                    panic!("{name} is the registry {have} here and the core does not name it")
+                });
+                assert!(
+                    git_revs.contains(&rev_here),
+                    "{name} is at git {rev_here}, which is not a revision the core names: {git_revs:?}"
+                );
+            }
+        }
     }
 }
 
 #[test]
-fn the_reader_finds_a_pvec_rev_and_ignores_other_git_dependencies() {
+fn the_reader_finds_registry_and_git_pins_and_ignores_the_rest() {
     let text = "\
-pvec-geometry = { git = \"https://github.com/libviprs/pvec\", rev = \"abc123\", version = \"0.0.0\" }
-acadrust = { git = \"https://github.com/libviprs/acadrust\", rev = \"def456\" }
-pvec-facade = { package = \"pvec\", git = \"https://github.com/libviprs/pvec\", rev = \"abc123\" }
+pvec-geometry = { version = \"=0.2.0\" }
+# pvec-old = { version = \"=0.1.0\" }
+acadrust = { package = \"libviprs-acadrust\", version = \"=0.1.0\" }
+pvec-interchange = { git = \"https://github.com/libviprs/pvec\", rev = \"abc123\" }
+pvec-facade = { package = \"pvec-facade\", version = \"=0.2.0\", features = [\"x\"] }
 ";
     assert_eq!(
-        pvec_revs(text),
+        pvec_pins(text),
         [
-            ("pvec-geometry".to_owned(), "abc123".to_owned()),
-            ("pvec-facade".to_owned(), "abc123".to_owned()),
+            ("pvec-geometry".to_owned(), "=0.2.0".to_owned()),
+            ("pvec-interchange".to_owned(), "git:abc123".to_owned()),
+            ("pvec-facade".to_owned(), "=0.2.0".to_owned()),
         ]
     );
     assert_eq!(
