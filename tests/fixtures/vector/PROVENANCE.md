@@ -11,9 +11,8 @@ in a build that has no DWG provider. It passes `viprs vector validate`.
 - bytes: 1097214
 - sha256: `7d26f908516ec5fb89cc8054af33aff233b68a7b63208bbc5b7f9f4d9bff9866`
 
-It is the input for the cells that need the native reader (`--features dwg-acadsharp` and an
-archive `acadsharp-rs` can link). They skip, saying so, when the reader is not linked, unless
-`LIBVIPRS_REQUIRE_ACADSHARP_NATIVE=1` turns the skip into a failure.
+It is the input for the acadrust cells of `viprs vector` (`vector_cli`, `vector_limits_cv24`, `vector_provider_140`), for
+the plot cells and for `viprs pvec convert`.
 
 `vc_layers.dwg` is libviprs `tests/fixtures/pvec/provider/vc_layers.dwg`, copied byte for byte (its provenance is that
 directory's `PROVENANCE.md`: written by ACadSharp's `DwgWriter` 3.7.1 at AC1032 for libviprs#1235). Its header declares no

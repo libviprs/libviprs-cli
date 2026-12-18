@@ -20,10 +20,6 @@
 //! The contract in the README applies unchanged: 0 success, 1 operational
 //! failure, 2 usage mistake, 130 interrupted. Specifically for this family:
 //!
-//! * a build with no DWG reader (`dwg-acadrust`) cannot read a DWG, and says so with exit 1 and the
-//!   feature to rebuild with, as a missing codec does. Asking for the reader with `--provider
-//!   acadrust` in such a build says the same.
-//!   `info` and `validate` read a PMTiles file and work in every build.
 //! * `validate` exits 1 when it finds something wrong with the archive.
 //! * `build` and `report` stopped by Ctrl-C exit 130, and one stopped by
 //!   `--timeout` exits 1. Either way nothing is left at the destination, and no
@@ -448,7 +444,7 @@ pub(crate) fn classify(error: &ConvertError, timeout: Option<Duration>) -> Failu
     match error {
         ConvertError::ProviderNotBuilt => Failure::Operational(
             "this build has no DWG provider, so it cannot read a drawing. Rebuild with \
-             `--features dwg-acadrust` ; `vector info` \
+             `--features dwg-acadrust`; `vector info` \
              and `vector validate` still work"
                 .to_owned(),
         ),
@@ -473,12 +469,6 @@ pub(crate) fn classify(error: &ConvertError, timeout: Option<Duration>) -> Failu
     }
 }
 
-/// An error and every cause under it, joined with `: `.
-///
-/// A provider failure keeps the reason
-/// (`a limit was exceeded`, `corrupt input`) as its source. Printing only the top
-/// of the chain left someone who passed `--hardened` unable to tell a drawing
-/// the limits refused from one that is not a drawing.
 pub(crate) fn with_causes(error: &(dyn std::error::Error + 'static)) -> String {
     let mut text = error.to_string();
     let mut source = error.source();

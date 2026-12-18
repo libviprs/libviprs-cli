@@ -1,12 +1,3 @@
-//! libviprs-cli#192: acadrust comes from the registry as `libviprs-acadrust` at the version the core takes.
-//!
-//! The core commits no `Cargo.lock`, so only this crate can hold the real resolution: the committed
-//! lockfile has `libviprs-acadrust` from the registry at 0.1.0, and no package named `acadrust` at all,
-//! neither the old git fork nor the upstream registry crate.
-
-const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
-const VERSION: &str = "0.1.0";
-
 fn packages<'a>(lock: &'a str, name: &str) -> Vec<&'a str> {
     let wanted = format!("name = \"{name}\"");
     lock.split("[[package]]")
@@ -15,6 +6,8 @@ fn packages<'a>(lock: &'a str, name: &str) -> Vec<&'a str> {
 }
 
 fn problems(lock: &str) -> Vec<String> {
+    const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
+    const VERSION: &str = "0.1.0";
     let mut out = Vec::new();
     for block in packages(lock, "acadrust") {
         out.push(format!(

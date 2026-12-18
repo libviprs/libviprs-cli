@@ -1,9 +1,3 @@
-//! `viprs vector --provider` (libviprs-cli#140): acadrust is the only DWG reader since
-//! libviprs-cli#192 took the experimental ACadSharp one out.
-//!
-//! The cells that read a drawing use the committed `sample_AC1018.dwg` and need no native
-//! library, because the default reader is pure Rust.
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -154,7 +148,6 @@ fn asking_for_acadsharp_is_a_usage_error_that_writes_nothing() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// A `--no-default-features` build has no acadrust, and a `--no-default-features` build has no acadrust.
 #[cfg(not(feature = "dwg-acadrust"))]
 #[test]
 fn asking_for_acadrust_without_it_names_the_feature() {

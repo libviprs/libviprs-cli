@@ -398,8 +398,6 @@ fn a_tiler_combination_the_library_refuses_is_a_usage_error() {
 fn an_acadrust_limit_refuses_a_drawing_past_it_and_names_the_limit() {
     let err = refused(&["--max-entities", "1"], 1);
     assert!(err.contains("max_entities"), "{err}");
-    // The ceiling still holds with --hardened on. acadrust's hardened preset is only its input
-    // cap (it sets no SourceLimits), so this shows the flag survives the preset.
     let err = refused(&["--hardened", "--max-entities", "1"], 1);
     assert!(err.contains("max_entities"), "{err}");
 }
@@ -510,8 +508,6 @@ fn max_block_depth_refuses_nesting_past_it() {
     assert_eq!(code(&out), 0, "stderr:\n{}", stderr(&out));
 }
 
-/// A ceiling of 0 is refused while the command line is parsed, for every reader limit, so the
-/// smallest limit is 1.
 #[test]
 fn a_reader_limit_of_zero_is_a_usage_error() {
     for flag in READER_FLAGS {

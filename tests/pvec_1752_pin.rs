@@ -1,5 +1,3 @@
-//! libviprs#1752 (D1.3), moved by libviprs-cli#192: the pvec this crate takes carries the two component streams of
-//! libviprs/pvec#324 and the calibration extension of #322, and it is the registry 0.2.0, not a git revision.
 #![cfg(feature = "pvec-raster")]
 
 use pvec_capabilities::{CapabilityId, Class, FORMAT_VERSION, Registry, Requirement, Version};

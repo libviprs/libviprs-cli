@@ -272,3 +272,134 @@ fn features_no_longer_lists_acadsharp() {
     assert_eq!(code(&out), 0);
     assert!(!stdout(&out).lines().any(|l| l == "dwg-acadsharp"));
 }
+
+#[cfg(feature = "dwg-acadrust")]
+#[test]
+fn views_lists_model_space() {
+    let sample = fixture("sample_AC1018.dwg");
+    let out = run(&["vector", "views", s(&sample)]);
+    assert_eq!(code(&out), 0, "stderr:\n{}", stderr(&out));
+    assert!(stdout(&out).contains("model"), "{}", stdout(&out));
+    let out = run(&["vector", "views", s(&sample), "--json"]);
+    let j = json(&out);
+    assert_eq!(j["v"], 1);
+    assert_eq!(j["views"][0]["kind"], "model");
+    assert_eq!(j["views"][0]["enabled"], true);
+}
+
+#[cfg(feature = "dwg-acadrust")]
+#[test]
+fn report_writes_nothing_and_agrees_with_a_build() {
+    let dir = unique_dir("report");
+    let sample = fixture("sample_AC1018.dwg");
+    let rep = run(&["vector", "report", s(&sample), "--max-zoom", "5", "--json"]);
+    assert_eq!(code(&rep), 0, "stderr:\n{}", stderr(&rep));
+    assert!(entries(&dir).is_empty());
+    let built = dir.join("b.pmtiles");
+    let b = run(&[
+        "vector",
+        "build",
+        s(&sample),
+        s(&built),
+        "--max-zoom",
+        "5",
+        "--json",
+    ]);
+    assert_eq!(code(&b), 0, "stderr:\n{}", stderr(&b));
+    let (rj, bj) = (json(&rep), json(&b));
+    assert_eq!(rj["tiles"], bj["tiles"]);
+    assert_eq!(rj["decode"], bj["decode"]);
+    assert!(rj["destination"].is_null());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(feature = "dwg-acadrust")]
+#[test]
+fn a_timeout_exits_1_and_leaves_nothing_behind() {
+    let dir = unique_dir("timeout");
+    let out_path = dir.join("never.pmtiles");
+    let out = run(&[
+        "vector",
+        "build",
+        s(&fixture("sample_AC1018.dwg")),
+        s(&out_path),
+        "--max-zoom",
+        "10",
+        "--timeout",
+        "1ms",
+    ]);
+    assert_eq!(code(&out), 1, "stderr:\n{}", stderr(&out));
+    assert!(stderr(&out).contains("--timeout"), "{}", stderr(&out));
+    assert!(entries(&dir).is_empty(), "left: {:?}", entries(&dir));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(feature = "dwg-acadrust")]
+#[test]
+fn an_unknown_view_is_a_usage_error() {
+    let dir = unique_dir("view");
+    let out_path = dir.join("never.pmtiles");
+    let out = run(&[
+        "vector",
+        "build",
+        s(&fixture("sample_AC1018.dwg")),
+        s(&out_path),
+        "--view",
+        "No such view",
+    ]);
+    assert_eq!(code(&out), 2, "stderr:\n{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("no view is named"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(entries(&dir).is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(all(feature = "dwg-acadrust", unix))]
+#[test]
+fn ctrl_c_mid_build_exits_130_and_leaves_nothing_behind() {
+    let dir = unique_dir("sigint");
+    let out_path = dir.join("never.pmtiles");
+    let mut child = viprs()
+        .args([
+            "vector",
+            "build",
+            s(&fixture("sample_AC1018.dwg")),
+            s(&out_path),
+            "--max-zoom",
+            "24",
+        ])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    let started = std::time::Instant::now();
+    let staged = loop {
+        if !entries(&dir).is_empty() {
+            break true;
+        }
+        if child.try_wait().unwrap().is_some() || started.elapsed().as_secs() > 60 {
+            break false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    if !staged {
+        let out = child.wait_with_output().unwrap();
+        panic!(
+            "the build ended (exit {:?}) before it staged anything\n{}",
+            out.status.code(),
+            stderr(&out)
+        );
+    }
+    let killed = Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .expect("kill must be runnable");
+    assert!(killed.success());
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(code(&out), 130, "stderr:\n{}", stderr(&out));
+    assert!(entries(&dir).is_empty(), "left behind: {:?}", entries(&dir));
+    let _ = std::fs::remove_dir_all(dir);
+}

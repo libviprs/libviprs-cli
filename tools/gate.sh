@@ -79,7 +79,6 @@ cargo clippy --all-targets --no-default-features -- -D warnings -W clippy::incom
 SCRIPT
 }
 
-# The test half. Mirrors the `msrv` and `test` jobs.
 test_script() {
   cat <<'SCRIPT'
 # --- container:test
