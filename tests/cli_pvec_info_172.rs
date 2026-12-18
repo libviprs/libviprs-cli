@@ -9,7 +9,7 @@ use std::process::{Command, Output};
 use pvec_capabilities::Registry;
 use pvec_components::{BackgroundFillStream, EntityLink, EntityLinkStream};
 use pvec_facade::components::Stream;
-use pvec_facade::{Bounds2, Curve, EntityId, Manifest, PvecWriter};
+use pvec_facade::{Bounds2, Curve, EntityId, Manifest, PvecWriter, SourceRevision};
 use pvec_geometry::{Point2, Polyline};
 use serde_json::Value;
 
@@ -245,4 +245,84 @@ fn info_on_a_link_stream_that_does_not_decode_exits_1_and_names_the_stream() {
     let out = run(&["pvec", "info", s(&f)]);
     assert_eq!(code(&out), 1, "{}", stdout(&out));
     assert!(stderr(&out).contains("entity_link"), "{}", stderr(&out));
+}
+
+fn with_source_revision(dir: &Path, name: &str, record: Option<&SourceRevision>) -> PathBuf {
+    let mut w = PvecWriter::new(Manifest {
+        metres_per_unit: 0.001,
+        bounds: Bounds2 {
+            min: [0.0, 0.0],
+            max: [100.0, 100.0],
+        },
+        capabilities: Vec::new(),
+        producer_id: "viprs-cli-192".into(),
+        producer_version: "1".into(),
+    })
+    .unwrap();
+    let line = Polyline::new(vec![Point2 { x: 0.0, y: 0.0 }, Point2 { x: 50.0, y: 0.0 }]).unwrap();
+    w.push(id(0), &Curve::Polyline(line)).unwrap();
+    if let Some(record) = record {
+        w.source_revision(record).unwrap();
+    }
+    let path = dir.join(name);
+    std::fs::write(&path, w.finish().unwrap()).unwrap();
+    path
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn record() -> SourceRevision {
+    SourceRevision::new([0xab; 32], 4096, [0x07; 32], 3, "plan-3.dwg".into())
+}
+
+#[test]
+fn info_json_prints_the_source_revision_record() {
+    let dir = scratch("source-revision-json");
+    let f = with_source_revision(&dir, "a.pvec", Some(&record()));
+    let out = run(&["pvec", "info", s(&f), "--json"]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let v = json(&out);
+    let r = &v["source_revision"];
+    assert_eq!(r["source_digest"], hex(&[0xab; 32]), "{v}");
+    assert_eq!(r["source_length"], 4096, "{v}");
+    assert_eq!(r["producer_params"], hex(&[0x07; 32]), "{v}");
+    assert_eq!(r["source_kind"], 3, "{v}");
+    assert_eq!(r["label"], "plan-3.dwg", "{v}");
+}
+
+#[test]
+fn info_text_prints_the_source_revision_record_after_the_scale() {
+    let dir = scratch("source-revision-text");
+    let f = with_source_revision(&dir, "a.pvec", Some(&record()));
+    let out = run(&["pvec", "info", s(&f)]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let text = stdout(&out);
+    let line = text
+        .lines()
+        .find(|l| l.starts_with("Source revision:"))
+        .unwrap_or_else(|| panic!("no Source revision line:\n{text}"));
+    for part in [hex(&[0xab; 32]), "4096".to_owned(), "plan-3.dwg".to_owned()] {
+        assert!(line.contains(&part), "{line}");
+    }
+    assert!(
+        text.find("Scale:").unwrap() < text.find("Source revision:").unwrap(),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_file_without_the_record_prints_nothing_about_it() {
+    let dir = scratch("source-revision-absent");
+    let f = with_source_revision(&dir, "a.pvec", None);
+    let out = run(&["pvec", "info", s(&f)]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert!(
+        !stdout(&out).contains("Source revision"),
+        "{}",
+        stdout(&out)
+    );
+    let out = run(&["pvec", "info", s(&f), "--json"]);
+    assert!(json(&out).get("source_revision").is_none());
 }
