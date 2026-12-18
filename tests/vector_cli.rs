@@ -1,15 +1,3 @@
-//! End-to-end cells for `viprs vector` (libviprs#1035).
-//!
-//! Two kinds of cell, because two things differ between builds:
-//!
-//! * the ones that read a PMTiles archive (`info`, `validate`) and the usage
-//!   refusals, which run in every build off the committed `ladder.pmtiles`;
-//! * the ones for a build with **no** DWG reader (`--no-default-features`), which prove the
-//!   commands that need one say so and write nothing;
-//!
-//! The cancel and timeout behaviour that does not need a DWG is pinned in the
-//! unit tests in `src/vector.rs`, against a drawing built from a loop.
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
