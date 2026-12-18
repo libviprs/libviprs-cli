@@ -299,10 +299,10 @@ fn drawing(dir: &Path) -> PathBuf {
     ole.ole_object_type = OleObjectType::Embedded;
     ole.is_paper_space = true;
     ole.envelope = OleFrameEnvelope::Geometry {
-        marker: 0x0080,
-        upper_right: Vector3::new(0.0, 0.0, 0.0),
-        lower_left: Vector3::new(0.0, 0.0, 0.0),
-        extension_records: Vec::new(),
+        marker: 0x5580,
+        upper_right: Vector3::new(150.0, 200.0, 0.0),
+        lower_left: Vector3::new(100.0, 175.0, 0.0),
+        extension_records: BinaryRecord::split(&[0u8; 26], 26),
     };
     let mut root = CompoundStorage::root();
     root.entries.push(CompoundEntry::Stream(CompoundStream {
