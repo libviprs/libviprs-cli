@@ -245,7 +245,7 @@ pub(crate) struct ConvertArgs {
         long,
         value_name = "PARENT.PVEC",
         requires = "previous_id_map",
-        help = "The revision this one follows (implies --identity), with --previous-id-map. Ids of what did not change carry over, and the lineage and revision number go on. A parent the core refuses exits 1. For paper sheets this is a directory holding the parent sheets, which are looked up by file name"
+        help = "The revision this one follows (implies --identity), with --previous-id-map. Ids of what did not change carry over, and the lineage and revision number go on. A parent the core refuses exits 1. For paper sheets this is a directory holding the parent sheets, looked up by the whole sheet file name (stem, sheet number and layout name; use the same --stem for both revisions)"
     )]
     previous: Option<PathBuf>,
 
@@ -949,7 +949,6 @@ mod imp {
             "in" => SourceUnit::Inches,
             _ => SourceUnit::Feet,
         });
-        // The regions step wants lengths in the drawing's unit: the one given, else the header's.
         let per_metre = if args.regions {
             let effective = unit.or_else(|| {
                 AcadrustProvider::open(CadSource::Path(&args.drawing))
@@ -960,14 +959,11 @@ mod imp {
         } else {
             1.0
         };
-        // What the calibration flags state, and a sidecar's id, are settled before anything is written.
         let calibration = match calibration(args) {
             Ok(c) => c,
             Err(e) => crate::usage_error(&e, "see `viprs pvec convert --help` for the scale flags"),
         };
         let sidecar = args.calibration.georef_sidecar.as_deref().and_then(|path| {
-            // A file that cannot be read, or has a schema version this reader does not know,
-            // stops the run before anything is converted.
             #[allow(deprecated)]
             let id = GeoreferenceHandoff::read_from(path).map(|h| {
                 let GeoreferenceHandoff::V1(v1) = h;
@@ -1002,7 +998,6 @@ mod imp {
         } else {
             None
         };
-        // A directory this run made goes again when the run writes nothing into it.
         let created = !args.out_dir.exists();
         if let Err(e) = std::fs::create_dir_all(&args.out_dir) {
             operational_error(&format!("cannot create {}: {e}", args.out_dir.display()));
@@ -1126,8 +1121,13 @@ mod imp {
         if sheet_identity {
             let (parents, maps) = (args.previous.clone(), args.previous_id_map.clone());
             set = set.identity(move |sheet| {
-                let artifact = std::fs::read(parents.as_ref()?.join(sheet)).ok()?;
-                let map = std::fs::read(maps.as_ref()?.join(format!("{sheet}.idmap"))).ok()?;
+                let artifact = match std::fs::read(parents.as_ref()?.join(sheet)) {
+                    Ok(bytes) => bytes,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+                    Err(_) => Vec::new(),
+                };
+                let map = std::fs::read(maps.as_ref()?.join(format!("{sheet}.idmap")))
+                    .unwrap_or_default();
                 Some((artifact, map))
             });
         }
@@ -1135,6 +1135,9 @@ mod imp {
             Ok(out) => out,
             Err(LayoutSetError::Cancelled) => {
                 rollback();
+                if created {
+                    let _ = std::fs::remove_dir(&args.out_dir);
+                }
                 std::process::exit(EXIT_INTERRUPTED)
             }
             Err(e) => {
@@ -1150,10 +1153,10 @@ mod imp {
                     "empty",
                     "nothing drawn under the print profile, no file".to_owned(),
                 ),
-                Err(SheetSkip::Failed(e)) => (
-                    "failed",
-                    explain(e, unit.is_some(), args.previous.as_deref()),
-                ),
+                Err(SheetSkip::Failed(e)) => {
+                    let parent = args.previous.as_ref().map(|d| d.join(name(&s.file)));
+                    ("failed", explain(e, unit.is_some(), parent.as_deref()))
+                }
                 Err(_) => ("skipped", String::new()),
             };
             eprintln!(
@@ -1192,17 +1195,16 @@ mod imp {
         let written = out.written().count();
         if failed > 0 {
             rollback();
-            operational_error(&format!("{failed} of {} sheets failed", out.sheets.len()));
+            fail(&format!("{failed} of {} sheets failed", out.sheets.len()));
         }
         if out.sheets.is_empty() {
-            // Nothing was written, so a directory this run made goes again.
             fail(
                 "the drawing has no paper layout, so no sheet was written; `--model` converts model space",
             );
         }
         if written == 0 {
             rollback();
-            operational_error("every layout converted was empty, so no sheet was written");
+            fail("every layout converted was empty, so no sheet was written");
         }
     }
 
