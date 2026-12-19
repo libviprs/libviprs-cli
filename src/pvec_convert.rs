@@ -237,7 +237,7 @@ pub(crate) struct ConvertArgs {
 
     #[arg(
         long,
-        help = "Keep stable entity ids: write the id map beside the artifact as <stem>.pvec.idmap, with an identity section in the artifact. This is the first revision unless --previous is given. For --model and for a PDF page; a drawing's paper sheets are refused. The id map is not embedded, so keep it next to the file"
+        help = "Keep stable entity ids: write the id map beside the artifact as <stem>.pvec.idmap, with an identity section in the artifact. This is the first revision unless --previous is given. For --model, a PDF page and a drawing's paper sheets (an id map beside each sheet). The id map is not embedded, so keep it next to the file"
     )]
     identity: bool,
 
@@ -245,7 +245,7 @@ pub(crate) struct ConvertArgs {
         long,
         value_name = "PARENT.PVEC",
         requires = "previous_id_map",
-        help = "The revision this one follows (implies --identity), with --previous-id-map. Ids of what did not change carry over, and the lineage and revision number go on. A parent the core refuses exits 1"
+        help = "The revision this one follows (implies --identity), with --previous-id-map. Ids of what did not change carry over, and the lineage and revision number go on. A parent the core refuses exits 1. For paper sheets this is a directory holding the parent sheets, which are looked up by file name"
     )]
     previous: Option<PathBuf>,
 
@@ -253,7 +253,7 @@ pub(crate) struct ConvertArgs {
         long,
         value_name = "PARENT.PVEC.IDMAP",
         requires = "previous",
-        help = "The id map the --previous revision was written with (its .pvec.idmap)"
+        help = "The id map the --previous revision was written with (its .pvec.idmap). For paper sheets, the directory holding each parent sheet's .pvec.idmap (usually the same one)"
     )]
     previous_id_map: Option<PathBuf>,
 
@@ -280,6 +280,7 @@ pub(crate) struct ConvertArgs {
 }
 
 impl ConvertArgs {
+    #[cfg(feature = "pvec-convert")]
     fn keeps_identity(&self) -> bool {
         self.identity || self.previous.is_some()
     }
@@ -366,12 +367,6 @@ pub(crate) fn run(args: ConvertArgs) {
                 args.drawing.display()
             ),
             "drop them, or give the other kind of input (a name ending in .pdf is a PDF)",
-        );
-    }
-    if args.keeps_identity() && !a_pdf && !args.model {
-        usage_error(
-            "--identity needs --model for a drawing",
-            "paper sheets cannot carry stable ids yet; convert model space with --model, or drop the flag",
         );
     }
     if let Some(dir) = &args.writer.spill_dir
@@ -990,7 +985,23 @@ mod imp {
                 Err(e) => operational_error(&format!("{}: {}", path.display(), with_causes(&e))),
             }
         });
-        let identity = identity_input(args);
+        let sheet_identity = !args.model && args.keeps_identity();
+        for dir in [&args.previous, &args.previous_id_map]
+            .into_iter()
+            .flatten()
+        {
+            if sheet_identity && !dir.is_dir() {
+                operational_error(&format!(
+                    "{} is not a directory; a paper-layout run reads the parent sheets from one",
+                    dir.display()
+                ));
+            }
+        }
+        let identity = if args.model {
+            identity_input(args)
+        } else {
+            None
+        };
         // A directory this run made goes again when the run writes nothing into it.
         let created = !args.out_dir.exists();
         if let Err(e) = std::fs::create_dir_all(&args.out_dir) {
@@ -1007,6 +1018,24 @@ mod imp {
         {
             fail(&format!("cannot create {}: {e}", dir.display()));
         }
+        let before: std::collections::BTreeSet<std::ffi::OsString> =
+            std::fs::read_dir(&args.out_dir)
+                .map(|d| d.flatten().map(|e| e.file_name()).collect())
+                .unwrap_or_default();
+        let rollback = || {
+            if !sheet_identity {
+                return;
+            }
+            for entry in std::fs::read_dir(&args.out_dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+            {
+                if !before.contains(&entry.file_name()) {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        };
         let cancel = install_sigint();
         let stem = args.stem.clone().unwrap_or_else(|| {
             args.drawing
@@ -1094,10 +1123,24 @@ mod imp {
         if let Some(label) = &args.source_revision {
             set = set.source_revision(label);
         }
+        if sheet_identity {
+            let (parents, maps) = (args.previous.clone(), args.previous_id_map.clone());
+            set = set.identity(move |sheet| {
+                let artifact = std::fs::read(parents.as_ref()?.join(sheet)).ok()?;
+                let map = std::fs::read(maps.as_ref()?.join(format!("{sheet}.idmap"))).ok()?;
+                Some((artifact, map))
+            });
+        }
         let out = match set.convert() {
             Ok(out) => out,
-            Err(LayoutSetError::Cancelled) => std::process::exit(EXIT_INTERRUPTED),
-            Err(e) => fail(&with_causes(&e)),
+            Err(LayoutSetError::Cancelled) => {
+                rollback();
+                std::process::exit(EXIT_INTERRUPTED)
+            }
+            Err(e) => {
+                rollback();
+                fail(&with_causes(&e))
+            }
         };
         for s in &out.sheets {
             let (status, detail) = match &s.outcome {
@@ -1107,7 +1150,10 @@ mod imp {
                     "empty",
                     "nothing drawn under the print profile, no file".to_owned(),
                 ),
-                Err(SheetSkip::Failed(e)) => ("failed", explain(e, unit.is_some(), None)),
+                Err(SheetSkip::Failed(e)) => (
+                    "failed",
+                    explain(e, unit.is_some(), args.previous.as_deref()),
+                ),
                 Err(_) => ("skipped", String::new()),
             };
             eprintln!(
@@ -1119,10 +1165,20 @@ mod imp {
             if let Ok(o) = &s.outcome {
                 say(o, &format!("{:>3} {}", s.tab_order, s.layout));
             }
+            if let Ok(o) = &s.outcome
+                && let Some(map) = &o.id_map
+            {
+                let to = sibling(&s.file, ".idmap");
+                if let Err(e) = std::fs::write(&to, map) {
+                    rollback();
+                    fail(&format!("cannot write {}: {e}", to.display()));
+                }
+            }
             #[cfg(feature = "pvec-raster-thumbnail")]
             if let Ok(o) = &s.outcome
                 && let Err(e) = save_thumbnail(&s.file, o.thumbnail.as_deref())
             {
+                rollback();
                 fail(&e);
             }
             if let (Ok(_), Some((path, cal))) = (&s.outcome, &sidecar) {
@@ -1135,6 +1191,7 @@ mod imp {
         let failed = out.failed().count();
         let written = out.written().count();
         if failed > 0 {
+            rollback();
             operational_error(&format!("{failed} of {} sheets failed", out.sheets.len()));
         }
         if out.sheets.is_empty() {
@@ -1144,6 +1201,7 @@ mod imp {
             );
         }
         if written == 0 {
+            rollback();
             operational_error("every layout converted was empty, so no sheet was written");
         }
     }
