@@ -16,8 +16,8 @@ fn the_pinned_core_has_the_notes_field() {
 }
 
 #[test]
-fn the_core_pin_is_libviprs_main_0193bfc1() {
-    const CORE: &str = "0193bfc1";
+fn the_core_pin_is_libviprs_main_33bf4341() {
+    const CORE: &str = "33bf4341";
     let root = env!("CARGO_MANIFEST_DIR");
     for file in ["Cargo.toml", "Cargo.lock"] {
         let text = std::fs::read_to_string(format!("{root}/{file}")).unwrap();
