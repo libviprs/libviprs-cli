@@ -11,25 +11,15 @@
 //! not in the document, it has no path, a limit was passed, the PDF could not be read, or a JBIG2
 //! stream needs a feature this build lacks), 130 for Ctrl-C.
 
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-
 use libviprs::cad::CadSource;
 use libviprs::pvec::pdf_image::PdfImageOptions;
 use libviprs::pvec::pdf_vector::PdfVectorLimits;
 use libviprs::pvec_convert::{PdfConversion, PdfConvertError};
 
 use super::ConvertArgs;
+use super::imp::{drop_staged, explain, identity_input, publish_staged};
 use crate::operational_error;
 use crate::pipeline::{EXIT_INTERRUPTED, install_sigint};
-use crate::vector::with_causes;
-
-/// The report that sits beside an artifact: its path with `.report.json` appended.
-fn report_of(artifact: &Path) -> PathBuf {
-    let mut name: OsString = artifact.as_os_str().to_owned();
-    name.push(".report.json");
-    PathBuf::from(name)
-}
 
 pub(super) fn run(args: &ConvertArgs) {
     let page = args.pdf.page.unwrap_or(1);
@@ -55,6 +45,7 @@ pub(super) fn run(args: &ConvertArgs) {
         images.max_pixels = n;
     }
 
+    let identity = identity_input(args);
     // A directory this run made goes again when the run writes nothing into it.
     let created = !args.out_dir.exists();
     if let Err(e) = std::fs::create_dir_all(&args.out_dir) {
@@ -70,12 +61,8 @@ pub(super) fn run(args: &ConvertArgs) {
     let staged = args
         .out_dir
         .join(format!(".{stem}.{}.pvec", std::process::id()));
-    let drop_staged = || {
-        let _ = std::fs::remove_file(&staged);
-        let _ = std::fs::remove_file(report_of(&staged));
-    };
     let fail = |message: &str| -> ! {
-        drop_staged();
+        drop_staged(&staged);
         if created {
             let _ = std::fs::remove_dir(&args.out_dir);
         }
@@ -90,14 +77,17 @@ pub(super) fn run(args: &ConvertArgs) {
     if let Some(label) = &args.source_revision {
         conversion = conversion.source_revision(label);
     }
+    if let Some(previous) = identity {
+        conversion = conversion.identity(previous);
+    }
     let converted = conversion.convert();
     let out = match converted {
         Ok(out) => out,
         Err(PdfConvertError::Cancelled) => {
-            drop_staged();
+            drop_staged(&staged);
             std::process::exit(EXIT_INTERRUPTED)
         }
-        Err(e) => fail(&with_causes(&e)),
+        Err(e) => fail(&explain(&e, true, args.previous.as_deref())),
     };
 
     let refused = out
@@ -115,13 +105,9 @@ pub(super) fn run(args: &ConvertArgs) {
             "page {page} has JBIG2 image streams and this build has no decoder for them; rebuild with `--features jbig2`"
         ));
     }
-    for (from, to) in [
-        (&staged, dest.clone()),
-        (&report_of(&staged), report_of(&dest)),
-    ] {
-        if let Err(e) = std::fs::rename(from, &to) {
-            fail(&format!("cannot write {}: {e}", to.display()));
-        }
+    if let Err(e) = publish_staged(&staged, &dest, out.id_map.as_deref()) {
+        drop_staged(&dest);
+        fail(&e);
     }
     let name = dest.file_name().map_or_else(
         || dest.display().to_string(),
@@ -131,6 +117,9 @@ pub(super) fn run(args: &ConvertArgs) {
         "page {page}  written  {name} ({} entities, {} rasters)",
         out.written, out.rasters
     );
+    if out.id_map.is_some() {
+        eprintln!("page {page}  id map   {name}.idmap");
+    }
     if !refused.is_empty() {
         let list: Vec<String> = refused.iter().map(|(k, n)| format!("{k} x{n}")).collect();
         eprintln!("images left out: {}", list.join(", "));

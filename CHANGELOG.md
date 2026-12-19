@@ -8,6 +8,7 @@ the `version` in `Cargo.toml`.
 
 ### Added
 
+- `--identity`, `--previous PARENT.pvec` and `--previous-id-map PARENT.pvec.idmap` on `viprs pvec convert` (libviprs-cli#196, on the core's `PvecConversion::identity` and `PdfConversion::identity`, libviprs#1870, #1878, #1883, #1894 and #1896). The artifact gets an identity section and `<stem>.pvec.idmap` is written beside it, staged and renamed with the artifact and its report so a failed run leaves none of the three. `--previous` with `--previous-id-map` (each needs the other, and either implies `--identity`) is the next revision of a lineage. They work for `--model` and for a PDF page; a drawing's paper sheets are exit 2 for now (the core's `PvecLayoutSet` has no per-sheet identity yet, libviprs#1947). A parent the core refuses exits 1 and names the file.
 - `--source-revision LABEL` on `viprs pvec convert` (a DWG's sheets, `--model`, and a PDF page) and on `viprs plot --format pvec` (libviprs-cli#195, on the core's `PvecConversion::source_revision`, `PvecLayoutSet::source_revision` and `PdfConversion::source_revision`, libviprs#1840). Each file gets a source revision record with the SHA-256 and length of the input, its kind (1 DWG, 3 PDF), a hash of the producer parameters and the label, which may be empty; without the flag none is written. `plot --format pdf` and `--format pmtiles` refuse it with exit 2. `sha2` is a new dev-dependency, for the digest the tests compare against.
 
 ### Changed

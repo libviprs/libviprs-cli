@@ -59,10 +59,7 @@ fn drawing(dir: &Path, moved: Option<usize>) -> PathBuf {
         )))
         .expect("the line is added");
     }
-    let path = dir.join(format!(
-        "plan{}.dxf",
-        moved.map_or(String::new(), |n| n.to_string())
-    ));
+    let path = dir.join("plan.dxf");
     std::fs::write(
         &path,
         DxfWriter::new(&doc).write_to_vec().expect("the DXF writes"),
@@ -211,8 +208,10 @@ fn a_second_revision_keeps_the_lineage_and_the_ids_of_what_did_not_change() {
     let out = model(&drawing(&dir, None), &r0, &["--identity"]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
     let (parent, parent_map) = (r0.join("plan.pvec"), r0.join("plan.pvec.idmap"));
+    let moved_dir = dir.join("moved");
+    std::fs::create_dir_all(&moved_dir).unwrap();
     let out = model(
-        &drawing(&dir, Some(2)),
+        &drawing(&moved_dir, Some(2)),
         &r1,
         &[
             "--previous",
