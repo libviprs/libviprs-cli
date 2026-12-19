@@ -82,12 +82,15 @@ pub(super) fn run(args: &ConvertArgs) {
         operational_error(message)
     };
 
-    let converted = PdfConversion::new(CadSource::Path(&args.drawing), &staged)
+    let mut conversion = PdfConversion::new(CadSource::Path(&args.drawing), &staged)
         .page(page as usize)
         .limits(limits)
         .image_options(images)
-        .cancel(install_sigint())
-        .convert();
+        .cancel(install_sigint());
+    if let Some(label) = &args.source_revision {
+        conversion = conversion.source_revision(label);
+    }
+    let converted = conversion.convert();
     let out = match converted {
         Ok(out) => out,
         Err(PdfConvertError::Cancelled) => {
