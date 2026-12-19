@@ -235,6 +235,28 @@ pub(crate) struct ConvertArgs {
     )]
     source_revision: Option<String>,
 
+    #[arg(
+        long,
+        help = "Keep stable entity ids: write the id map beside the artifact as <stem>.pvec.idmap, with an identity section in the artifact. This is the first revision unless --previous is given. For --model and for a PDF page; a drawing's paper sheets are refused. The id map is not embedded, so keep it next to the file"
+    )]
+    identity: bool,
+
+    #[arg(
+        long,
+        value_name = "PARENT.PVEC",
+        requires = "previous_id_map",
+        help = "The revision this one follows (implies --identity), with --previous-id-map. Ids of what did not change carry over, and the lineage and revision number go on. A parent the core refuses exits 1"
+    )]
+    previous: Option<PathBuf>,
+
+    #[arg(
+        long,
+        value_name = "PARENT.PVEC.IDMAP",
+        requires = "previous",
+        help = "The id map the --previous revision was written with (its .pvec.idmap)"
+    )]
+    previous_id_map: Option<PathBuf>,
+
     #[command(flatten)]
     pdf: PdfArgs,
 
@@ -258,6 +280,10 @@ pub(crate) struct ConvertArgs {
 }
 
 impl ConvertArgs {
+    fn keeps_identity(&self) -> bool {
+        self.identity || self.previous.is_some()
+    }
+
     /// The flags given that only a DWG takes.
     fn dwg_only(&self) -> Vec<&'static str> {
         let own = knobs::given(&[
@@ -340,6 +366,12 @@ pub(crate) fn run(args: ConvertArgs) {
                 args.drawing.display()
             ),
             "drop them, or give the other kind of input (a name ending in .pdf is a PDF)",
+        );
+    }
+    if args.keeps_identity() && !a_pdf && !args.model {
+        usage_error(
+            "--identity needs --model for a drawing",
+            "paper sheets cannot carry stable ids yet; convert model space with --model, or drop the flag",
         );
     }
     if let Some(dir) = &args.writer.spill_dir
@@ -777,6 +809,58 @@ mod imp {
         }
     }
 
+    pub(super) fn sibling(path: &Path, suffix: &str) -> PathBuf {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        PathBuf::from(name)
+    }
+
+    pub(super) fn publish_staged(
+        staged: &Path,
+        dest: &Path,
+        id_map: Option<&[u8]>,
+    ) -> Result<(), String> {
+        if let Some(map) = id_map {
+            std::fs::write(sibling(staged, ".idmap"), map)
+                .map_err(|e| format!("cannot write {}: {e}", sibling(dest, ".idmap").display()))?;
+        }
+        let mut renamed = Vec::new();
+        for suffix in ["", ".report.json", ".idmap"] {
+            if suffix == ".idmap" && id_map.is_none() {
+                continue;
+            }
+            let to = sibling(dest, suffix);
+            if let Err(e) = std::fs::rename(sibling(staged, suffix), &to) {
+                for done in renamed {
+                    let _ = std::fs::remove_file(done);
+                }
+                return Err(format!("cannot write {}: {e}", to.display()));
+            }
+            renamed.push(to);
+        }
+        Ok(())
+    }
+
+    pub(super) fn drop_staged(artifact: &Path) {
+        for suffix in ["", ".report.json", ".idmap"] {
+            let _ = std::fs::remove_file(sibling(artifact, suffix));
+        }
+    }
+
+    pub(super) fn identity_input(args: &ConvertArgs) -> Option<Option<(Vec<u8>, Vec<u8>)>> {
+        if !args.keeps_identity() {
+            return None;
+        }
+        let (Some(parent), Some(map)) = (&args.previous, &args.previous_id_map) else {
+            return Some(None);
+        };
+        let read = |path: &Path| {
+            std::fs::read(path)
+                .unwrap_or_else(|e| operational_error(&format!("{}: {e}", path.display())))
+        };
+        Some(Some((read(parent), read(map))))
+    }
+
     /// The PNG a conversion drew, beside its `.pvec` with the extension `.png`.
     #[cfg(feature = "pvec-raster-thumbnail")]
     fn save_thumbnail(artifact: &Path, png: Option<&[u8]>) -> Result<(), String> {
@@ -828,12 +912,26 @@ mod imp {
         }
     }
 
-    /// The error with its causes, and the flag to pass when the drawing declares no unit and none
-    /// was given.
-    fn explain(e: &(dyn std::error::Error + 'static), unit_given: bool) -> String {
+    pub(super) fn explain(
+        e: &(dyn std::error::Error + 'static),
+        unit_given: bool,
+        previous: Option<&Path>,
+    ) -> String {
         let mut text = with_causes(e);
         let mut cause = Some(e);
         while let Some(c) = cause {
+            if let Some(parent) = previous
+                && matches!(
+                    c.downcast_ref::<WriteError>(),
+                    Some(WriteError::PreviousRevision)
+                )
+            {
+                text.push_str(&format!(
+                    "; the core refused {} (with its id map) as the previous revision",
+                    parent.display()
+                ));
+                break;
+            }
             if !unit_given
                 && matches!(
                     c.downcast_ref::<WriteError>(),
@@ -892,6 +990,7 @@ mod imp {
                 Err(e) => operational_error(&format!("{}: {}", path.display(), with_causes(&e))),
             }
         });
+        let identity = identity_input(args);
         // A directory this run made goes again when the run writes nothing into it.
         let created = !args.out_dir.exists();
         if let Err(e) = std::fs::create_dir_all(&args.out_dir) {
@@ -918,8 +1017,16 @@ mod imp {
 
         if args.model {
             let dest: PathBuf = args.out_dir.join(format!("{stem}.pvec"));
+            let staged = identity.is_some().then(|| {
+                args.out_dir
+                    .join(format!(".{stem}.{}.pvec", std::process::id()))
+            });
             let mut c = configure(
-                PvecConversion::new(CadSource::Path(&args.drawing), &dest).cancel(cancel),
+                PvecConversion::new(
+                    CadSource::Path(&args.drawing),
+                    staged.as_ref().unwrap_or(&dest),
+                )
+                .cancel(cancel),
                 args,
                 unit,
                 per_metre,
@@ -929,9 +1036,21 @@ mod imp {
             if let Some(label) = &args.source_revision {
                 c = c.source_revision(label);
             }
+            if let Some(previous) = identity {
+                c = c.identity(previous);
+            }
             match c.convert() {
                 Ok(out) => {
+                    if let Some(staged) = &staged
+                        && let Err(e) = publish_staged(staged, &dest, out.id_map.as_deref())
+                    {
+                        drop_staged(staged);
+                        fail(&e);
+                    }
                     eprintln!("model  written  {} ({} entities)", name(&dest), out.written);
+                    if staged.is_some() {
+                        eprintln!("model  id map   {}", name(&sibling(&dest, ".idmap")));
+                    }
                     say(&out, "model");
                     if let Some((path, cal)) = &sidecar {
                         eprintln!("model  {}", import(&dest, path, cal));
@@ -941,8 +1060,18 @@ mod imp {
                         fail(&e);
                     }
                 }
-                Err(PvecConvertError::Cancelled) => std::process::exit(EXIT_INTERRUPTED),
-                Err(e) => fail(&explain(&e, unit.is_some())),
+                Err(PvecConvertError::Cancelled) => {
+                    if let Some(staged) = &staged {
+                        drop_staged(staged);
+                    }
+                    std::process::exit(EXIT_INTERRUPTED)
+                }
+                Err(e) => {
+                    if let Some(staged) = &staged {
+                        drop_staged(staged);
+                    }
+                    fail(&explain(&e, unit.is_some(), args.previous.as_deref()))
+                }
             }
             return;
         }
@@ -978,7 +1107,7 @@ mod imp {
                     "empty",
                     "nothing drawn under the print profile, no file".to_owned(),
                 ),
-                Err(SheetSkip::Failed(e)) => ("failed", explain(e, unit.is_some())),
+                Err(SheetSkip::Failed(e)) => ("failed", explain(e, unit.is_some(), None)),
                 Err(_) => ("skipped", String::new()),
             };
             eprintln!(
