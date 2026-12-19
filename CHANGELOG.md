@@ -6,6 +6,10 @@ the `version` in `Cargo.toml`.
 
 ## [Unreleased]
 
+### Added
+
+- `--source-revision LABEL` on `viprs pvec convert` (a DWG's sheets, `--model`, and a PDF page) and on `viprs plot --format pvec` (libviprs-cli#195, on the core's `PvecConversion::source_revision`, `PvecLayoutSet::source_revision` and `PdfConversion::source_revision`, libviprs#1840). Each file gets a source revision record with the SHA-256 and length of the input, its kind (1 DWG, 3 PDF), a hash of the producer parameters and the label, which may be empty; without the flag none is written. `plot --format pdf` and `--format pmtiles` refuse it with exit 2. `sha2` is a new dev-dependency, for the digest the tests compare against.
+
 ### Changed
 
 - The core pin moves to libviprs main `1771d642` (libviprs-cli#192). PVec comes from the registry at `=0.2.0` (`pvec-facade`, `pvec-capabilities`, `pvec-container`, `pvec-components`, `pvec-geometry`), `pvec-interchange`, `pvec-conformance` and `pvec-testkit` stay git dependencies at the tag commit `6a292ee1` since 0.2.0 does not publish them, and a `[patch]` table keeps those from pulling a second copy of the others. acadrust is the registry crate `libviprs-acadrust =0.1.0`, as in the core.

@@ -139,7 +139,7 @@ fn model_space_carries_the_label_the_length_the_kind_and_the_digest() {
 }
 
 #[test]
-fn every_sheet_of_a_paper_layout_conversion_carries_the_same_record() {
+fn every_sheet_of_a_paper_layout_conversion_carries_the_record_of_the_same_input() {
     let dir = scratch("sheets");
     let out = run(&[
         "pvec",
@@ -153,10 +153,14 @@ fn every_sheet_of_a_paper_layout_conversion_carries_the_same_record() {
     let input = std::fs::read(sample()).unwrap();
     let files = pvecs(&dir);
     assert!(files.len() >= 2, "{files:?}");
-    let first = expect_record(&files[0], "rev-B", 1, &input);
-    for file in &files[1..] {
-        assert_eq!(expect_record(file, "rev-B", 1, &input), first);
+    let params: Vec<Value> = files
+        .iter()
+        .map(|file| expect_record(file, "rev-B", 1, &input)["producer_params"].clone())
+        .collect();
+    for p in &params {
+        assert_eq!(p.as_str().map(str::len), Some(64), "{p}");
     }
+    assert_ne!(params[0], params[1], "each sheet hashes its own parameters");
     let _ = std::fs::remove_dir_all(dir);
 }
 

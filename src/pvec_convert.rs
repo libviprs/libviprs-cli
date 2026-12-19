@@ -228,6 +228,13 @@ pub(crate) struct ConvertArgs {
     )]
     thumbnail: Option<u32>,
 
+    #[arg(
+        long,
+        value_name = "LABEL",
+        help = "Write a source revision record (capability kind 12) with this label, the SHA-256 and length of the input, the input kind and a hash of the producer parameters. The label is free text and may be empty. Without the flag no record is written"
+    )]
+    source_revision: Option<String>,
+
     #[command(flatten)]
     pdf: PdfArgs,
 
@@ -911,8 +918,18 @@ mod imp {
 
         if args.model {
             let dest: PathBuf = args.out_dir.join(format!("{stem}.pvec"));
-            let c = PvecConversion::new(CadSource::Path(&args.drawing), &dest).cancel(cancel);
-            match configure(c, args, unit, per_metre, calibration.as_ref(), false).convert() {
+            let mut c = configure(
+                PvecConversion::new(CadSource::Path(&args.drawing), &dest).cancel(cancel),
+                args,
+                unit,
+                per_metre,
+                calibration.as_ref(),
+                false,
+            );
+            if let Some(label) = &args.source_revision {
+                c = c.source_revision(label);
+            }
+            match c.convert() {
                 Ok(out) => {
                     eprintln!("model  written  {} ({} entities)", name(&dest), out.written);
                     say(&out, "model");
@@ -944,6 +961,9 @@ mod imp {
             });
         if !args.layout.is_empty() {
             set = set.layouts(args.layout.iter().cloned());
+        }
+        if let Some(label) = &args.source_revision {
+            set = set.source_revision(label);
         }
         let out = match set.convert() {
             Ok(out) => out,

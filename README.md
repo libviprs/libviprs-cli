@@ -336,6 +336,7 @@ viprs pvec convert plan.dwg sheets/ --layout A-101     # only that one (repeatab
 viprs pvec convert plan.dwg out/ --model --unit m      # model space, one plan.pvec
 viprs pvec convert plan.dwg sheets/ --annotations      # also text, hatches and solid fills
 viprs pvec convert plan.dwg sheets/ --hyperlinks        # also the drawing's links as entity_link records (--no-hyperlinks: none)
+viprs pvec convert plan.dwg sheets/ --source-revision "rev 12"   # also a source revision record in every file
 viprs pvec convert plan.dwg out/ --model --unit m --regions \
   --element-rule 'layer:A-WALL*=wall' --element-rule 'block:COLUMN*=column'
 viprs pvec layouts plan.dwg                            # the paper layouts, nothing converted
@@ -345,6 +346,8 @@ viprs pvec layouts plan.dwg --json
 `viprs pvec layouts` lists the paper layouts in tab order (the number `convert` gives each file) and says whether each is a sheet or empty, without converting anything, so a caller learns how many pages a drawing has before it converts the first. A layout listed as a sheet can still come out empty when it is converted, if nothing of it survives the print profile (a layer that is off, say); only the conversion knows that. `--json` prints `{"v": 1, "layouts": [{"tab_order", "layout", "sheet", "skip"}]}`. It exits 0 with a drawing that has no paper layout (and says so on stderr), and 1 for a drawing that does not open.
 
 `--annotations` also carries TEXT, MTEXT, ATTDEF, a MULTILEADER's text and a TOLERANCE's frame text into PVec's text stream, and HATCH and SOLID into its hatch stream. They are off by default, and they need the line style stream, so the flag cannot be combined with `--geometry-only`. `--hyperlinks` writes each entity's hyperlink (`PE_URL`; `http`, `https` and `mailto` only, a refusal is `note: hyperlink-refused SCHEME`) as an `entity_link` record (capability 28) and `--no-hyperlinks` writes none; with neither, the library's default decides (libviprs-cli#181). `viprs plot --format pvec` takes the same two flags. A conversion prints the core's notes for the drawing as `note: ...` on stderr (a paper sheet's, too, with its tab and name in front), and a model-space conversion of a drawing with GEODATA (libviprs#1785) writes the georeference into the artifact and says so, `georeference: EPSG:32610 (from the drawing's GEODATA)`; a drawing the core cannot place is `note: geodata-not-applied <reason>` (`paper-sheet`, `crs-unit-not-metre`, `geographic-coordinates` and the rest) and a `--scale` on the line wins over the GEODATA (libviprs-cli#179). `viprs pvec info` shows the georeference.
+
+`--source-revision LABEL` (libviprs-cli#195, on the core's `PvecConversion::source_revision`, `PvecLayoutSet::source_revision` and `PdfConversion::source_revision`, libviprs#1840) writes a source revision record into every file the run produces: the SHA-256 and the length of the input file it read, the kind of input (1 for a DWG, 3 for a PDF), a hash of the producer parameters and your LABEL, which is free text and may be empty. It works for the sheets, for `--model` and for a PDF page, and `viprs pvec info` shows it back (see below). The sheets of one drawing share the digest, the length, the kind and the label, and each has its own producer parameters. Without the flag no record is written. `viprs plot --format pvec` takes the same flag; `--format pdf` and `--format pmtiles` refuse it with exit 2.
 `--element-rule KIND:MATCH=CLASS` (repeatable, and only with `--regions`) says which lines are walls and columns for the regions step: `layer:` and `block:` take a glob (`*` and `?`, case ignored), `colour:` an AutoCAD colour index from 1 to 255 and `lineweight:` hundredths of a millimetre, and the class is `wall` or `column`. The rules replace the core's default profile (`A-WALL*`, `S-WALL*`, `A-COL*`, `S-COL*`, `COLUMN*`), so name every one you want; a drawing none of them match falls back to every straight line, and the report says which with `regions.wall_source` (`layers` or `geometry`).
 
 ```bash
@@ -455,6 +458,7 @@ viprs plot plan.dwg plan.pdf --references --images art/ --xrefs xrefs/      # li
 viprs plot plan.dwg plan.pdf --xrefs refs/ --underlays pdfs/ --fonts fonts/   # xrefs, PDF underlays and fonts looked up by file name in those directories
 viprs plot plan.dwg tiles/ --format pmtiles --dpi 200        # one PMTiles archive per layout (needs pdfium)
 viprs plot plan.dwg sheets/ --format pvec --ctb mono.ctb     # one .pvec per layout
+viprs plot plan.dwg sheets/ --format pvec --source-revision "rev 12"   # each .pvec carries a source revision record
 viprs plot plan.dwg out/ --format pvec --model --unit m --layer-state Review   # model space
 viprs plot plan.dwg plan.pdf --progress --deadline 600
 ```

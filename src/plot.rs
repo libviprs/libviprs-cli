@@ -205,6 +205,13 @@ pub(crate) struct PlotArgs {
     #[arg(long, value_parser = clap::value_parser!(u32).range(36..=600))]
     dpi: Option<u32>,
 
+    #[arg(
+        long,
+        value_name = "LABEL",
+        help = "Write a source revision record with this label into each .pvec (the SHA-256 and length of the drawing, kind 1, and a hash of the producer parameters). The label is free text and may be empty. Only for --format pvec"
+    )]
+    source_revision: Option<String>,
+
     /// Print one line when each sheet starts and one when it is done, as `[2/64] A-101 started`, on stderr.
     #[arg(long)]
     progress: bool,
@@ -272,6 +279,12 @@ pub(crate) fn run(args: PlotArgs) {
                 );
             }
         }
+    }
+    if format != Format::Pvec && args.source_revision.is_some() {
+        usage_error(
+            "--source-revision only applies to --format pvec",
+            "drop it, or plot a PVEC",
+        );
     }
     if format == Format::Pmtiles {
         for (flag, given) in [
@@ -796,6 +809,9 @@ mod imp {
                 if let Some(d) = deadline {
                     c = c.deadline(d);
                 }
+                if let Some(label) = &args.source_revision {
+                    c = c.source_revision(label);
+                }
                 match c.convert() {
                     Ok(out) => {
                         let name = dest
@@ -843,6 +859,9 @@ mod imp {
                 }
                 if let Some(d) = deadline {
                     set = set.deadline(d);
+                }
+                if let Some(label) = &args.source_revision {
+                    set = set.source_revision(label);
                 }
                 let out = match set.convert() {
                     Ok(out) => out,
