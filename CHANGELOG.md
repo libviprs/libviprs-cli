@@ -8,6 +8,7 @@ the `version` in `Cargo.toml`.
 
 ### Added
 
+- `--spill-dir DIR` and `--spill-budget BYTES` on `viprs pyramid --storage pvec` (libviprs-cli#198, on `PvecWriter::with_spill`, libviprs#1867 and #1889). The writer keeps its encoded tiles in files under DIR and its memory inside the budget, so the artifact is never built whole; the output is the same bytes as without them and DIR is empty afterwards, for a failed run too. They need each other, DIR has to exist (exit 1, naming it, when it does not), and any other storage is exit 2. A failed run also drops the writer before it exits, so its spill files go with it. `pmtiles to-pvec` stays as it was.
 - `viprs pvec info` prints the source revision record of a file that has one, `Source revision: N bytes, sha256 ..., params ..., kind K, label "..."`, and `--json` a `source_revision` object (libviprs-cli#193). The descriptor is read through the facade now, so a file whose descriptor does not decode exits 1 and names `source revision`.
 
 ### Changed
