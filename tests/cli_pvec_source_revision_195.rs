@@ -36,13 +36,6 @@ fn sample() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/vector/sample_AC1018.dwg")
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 fn info(file: &Path) -> Value {
     let out = run(&["pvec", "info", s(file), "--json"]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
@@ -114,7 +107,11 @@ fn expect_record(file: &Path, label: &str, kind: u64, input: &[u8]) -> Value {
     assert_eq!(record["label"], label);
     assert_eq!(record["source_kind"], kind);
     assert_eq!(record["source_length"], input.len());
-    assert_eq!(record["source_digest"], sha256_hex(input));
+    let digest: String = Sha256::digest(input)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert_eq!(record["source_digest"], digest);
     record.clone()
 }
 
