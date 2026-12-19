@@ -34,29 +34,39 @@ pub(crate) struct ReadArgs {
     pub(crate) json: bool,
 }
 
-/// `viprs pvec resolve`.
 #[derive(Args)]
 #[cfg_attr(not(feature = "pvec-raster"), allow(dead_code))]
 pub(crate) struct ResolveArgs {
-    /// The `.pvec` to ask.
+    #[arg(help = "The `.pvec` to ask")]
     pub(crate) file: PathBuf,
 
-    /// The lineage the ids were read in, 32 hex digits (the `lineage` of `viprs pvec info --json`).
-    #[arg(long, value_name = "HEX", value_parser = lineage)]
+    #[arg(
+        long,
+        value_name = "HEX",
+        value_parser = lineage,
+        help = "The lineage the ids were read in, 32 hex digits (the `lineage` of `viprs pvec info --json`)"
+    )]
     pub(crate) lineage: [u8; 16],
 
-    /// The revision (ordinal) of that lineage the ids were seen at.
-    #[arg(long, value_name = "N")]
+    #[arg(
+        long,
+        value_name = "N",
+        help = "The revision (ordinal) of that lineage the ids were seen at"
+    )]
     pub(crate) seen: u32,
 
-    /// Print `{"v": 1, "lineage", "seen", "results": [...]}` instead of lines. A result has the `id`, its
-    /// `resolution` (`exact`, `changed`, `successor`, `gone` or `unknown`) and, for the first three, the
-    /// `entity` it is now or the `successor` id.
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Print {\"v\": 1, \"lineage\", \"seen\", \"results\": [...]} instead of lines. A result has the id, its resolution (exact, changed, successor, gone or unknown) and, for the first three, the entity it is now or the successor id"
+    )]
     pub(crate) json: bool,
 
-    /// The stable ids to resolve (numbers, as `viprs pvec ids` prints them).
-    #[arg(value_name = "ID", required = true, num_args = 1..)]
+    #[arg(
+        value_name = "ID",
+        required = true,
+        num_args = 1..,
+        help = "The stable ids to resolve (numbers, as `viprs pvec ids` prints them)"
+    )]
     pub(crate) ids: Vec<u64>,
 }
 

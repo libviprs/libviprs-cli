@@ -60,11 +60,13 @@ enum PvecCommand {
     /// Open a `.pvec` with its checksums and digest checked and decode
     /// everything in it; exits 1 naming what failed.
     Validate(crate::pvec_read::ReadArgs),
-    /// The stable id of every entity, one `ENTITY<TAB>ID` line each. A file with no identity
-    /// section prints nothing.
+    #[command(
+        about = "The stable id of every entity, one `ENTITY<TAB>ID` line each. A file with no identity section prints nothing"
+    )]
     Ids(crate::pvec_read::ReadArgs),
-    /// What became of a stable id seen at an older revision of a lineage: exact, changed,
-    /// successor, gone or unknown.
+    #[command(
+        about = "What became of a stable id seen at an older revision of a lineage: exact, changed, successor, gone or unknown"
+    )]
     Resolve(crate::pvec_read::ResolveArgs),
     /// Every text record: entity, x, y, height, rotation and the text.
     Text(crate::pvec_read::ReadArgs),
