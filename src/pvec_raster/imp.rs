@@ -63,7 +63,7 @@ pub(crate) fn open_pvec(path: &Path) -> PvecReader {
 /// writes the same bytes"), but it cannot hand over component streams or styles. So a drawing that
 /// declares any capability, or styles an entity, is refused rather than copied with those lost.
 // @doc-snippet:begin slot=pvec-join imports=PvecReader,PvecWriter
-fn open_join(drawing: &Path, layer: Option<&str>) -> PvecWriter {
+fn open_join(drawing: &Path, layer: Option<&str>, spill: Option<(&Path, u64)>) -> PvecWriter {
     let reader = open_pvec(drawing);
     let manifest = reader.manifest().clone();
     if !manifest.capabilities.is_empty() {
@@ -92,6 +92,11 @@ fn open_join(drawing: &Path, layer: Option<&str>) -> PvecWriter {
     }
     let mut writer = PvecWriter::new(manifest)
         .unwrap_or_else(|e| operational_error(&format!("starting the output: {}", chain(&e))));
+    if let Some((root, budget)) = spill {
+        writer = writer.with_spill(root, budget).unwrap_or_else(|e| {
+            operational_error(&format!("--spill-dir {}: {}", root.display(), chain(&e)))
+        });
+    }
     for (id, curve) in &entities {
         writer.push(*id, curve).unwrap_or_else(|e| {
             operational_error(&format!(
@@ -135,7 +140,14 @@ pub(super) fn pyramid(args: PyramidArgs, checked: Checked, cancel: CancelToken) 
         layer,
     } = looks;
 
-    let writer = open_join(&into, layer.as_deref());
+    if let Some(root) = &args.spill_dir
+        && !root.is_dir()
+    {
+        operational_error(&format!(
+            "--spill-dir {} is not a directory that exists",
+            root.display()
+        ));
+    }
     let tile_format = match args.format {
         crate::FormatArg::Png => TileFormat::Png,
         crate::FormatArg::Jpeg => TileFormat::Jpeg {
@@ -186,6 +198,11 @@ pub(super) fn pyramid(args: PyramidArgs, checked: Checked, cancel: CancelToken) 
     {
         eprintln!("Note: {note}");
     }
+    let writer = open_join(
+        &into,
+        layer.as_deref(),
+        args.spill_dir.as_deref().zip(args.spill_budget),
+    );
     let sink = PvecSink::new(writer, &job.pyramid, &options)
         .unwrap_or_else(|e| operational_error(&chain(&e)));
 
@@ -216,7 +233,12 @@ pub(super) fn pyramid(args: PyramidArgs, checked: Checked, cancel: CancelToken) 
     }
     let result = builder.run();
     // @doc-snippet:end slot=pvec-sink
+    let sink = result
+        .as_ref()
+        .is_ok_and(|r| r.skipped_due_to_failure == 0)
+        .then_some(sink);
     pipeline::conclude(result, &output, start, pipeline::Resumable::No, &events);
+    let sink = sink.expect("conclude exits on a run that failed or skipped tiles");
 
     let (stored, padding) = (sink.stored_tiles(), sink.dropped_padding_tiles());
     let staging = output
@@ -418,7 +440,7 @@ pub(super) fn to_pvec(archive: &Path, output: &Path, checked: CheckedToPvec) {
         source_digest: None,
         attribution: attribution.unwrap_or_default(),
     };
-    let mut writer = open_join(&into, looks.layer.as_deref());
+    let mut writer = open_join(&into, looks.layer.as_deref(), None);
     writer.rasters(&[placement]).unwrap_or_else(|e| {
         refuse(format!(
             "PVec's writer refused the placement: {}",

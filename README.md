@@ -39,17 +39,17 @@ tar xzf libviprs-cli-vX.Y.Z-<target>.tar.gz
 ./libviprs-cli-vX.Y.Z-<target>/viprs features
 ```
 
-Everything except `--render` on a vector PDF works with just that binary. For `--render`, put libpdfium next to it. The binary loads libpdfium at runtime and never looks in the current directory (on purpose, a planted library there would otherwise get loaded), so you point it at the folder with `PDFIUM_PATH`, or install the library where the system finds it. The release tarballs do not carry libpdfium. I take it from the [libviprs-dep `pdfium-8085` release](https://github.com/libviprs/libviprs-dep/releases/tag/pdfium-8085), which is the build this version is tested against:
+Everything except `--render` on a vector PDF works with just that binary. For `--render`, put libpdfium next to it. The binary loads libpdfium at runtime and never looks in the current directory (on purpose, a planted library there would otherwise get loaded), so you point it at the folder with `PDFIUM_PATH`, or install the library where the system finds it. The release tarballs do not carry libpdfium. I take it from the [libviprs-dep `pdfium-8212` release](https://github.com/libviprs/libviprs-dep/releases/tag/pdfium-8212), which is the build this version is tested against:
 
 ```bash
 cd libviprs-cli-vX.Y.Z-<target>
 
 # Linux x64
-curl -L https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8085/pdfium-linux-x64.tgz | tar xz
+curl -L https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8212/pdfium-linux-x64.tgz | tar xz
 export PDFIUM_PATH="$PWD/pdfium-linux-x64/lib"
 
 # macOS arm64
-curl -L https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8085/pdfium-mac-arm64.tgz | tar xz
+curl -L https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8212/pdfium-mac-arm64.tgz | tar xz
 export PDFIUM_PATH="$PWD/pdfium-mac-arm64/lib"
 ```
 
@@ -211,7 +211,7 @@ viprs pyramid large_photo.tiff --format png --concurrency 4
 
 `--memory-budget` streams a fresh run into a tile tree. Into an archive or an object store, or with `--resume` or `--verify`, the run uses the monolithic engine and says so on stderr, unless `--engine` names one of the streaming engines, which then take the budget wherever the pyramid goes. `--trace-level` output goes to stderr too, so stdout carries nothing but `--events`.
 
-Ctrl-C stops any pyramid run at the next tile and exits 130. A tile tree it leaves behind finishes with the same command plus `--resume`, to exactly the bytes an uninterrupted run writes. The resume checks the input file's BLAKE3 against the one the job started from, so a different image (even one the same size) is refused with exit 1 instead of finishing the tree with tiles from both.
+Ctrl-C stops any pyramid run at the next tile and exits 130. A tile tree it leaves behind finishes with the same command plus `--resume`, to exactly the bytes an uninterrupted run writes. The resume checks the input file's BLAKE3 against the one the job started from, so a different image (even one the same size) is refused with exit 1 instead of finishing the tree with tiles from both. A resume with `--dedupe-*` or `--checksum` also writes `.libviprs-job.refs` beside the checkpoint and skips the tiles that were already finished (libviprs#1892).
 
 #### Object store
 
@@ -375,6 +375,10 @@ viprs pyramid scan.tif sheet.pvec --storage pvec --pvec-into drawing.pvec \
 viprs pyramid scan.tif sheet.pvec --storage pvec --pvec-into drawing.pvec \
   --pixel-to-source 0.5,0,0,-0.5,0,300 --band 0 --opacity 255 --layer Scan --attribution "Survey office"
 
+# A big scan: keep the encoded tiles in files under an existing directory, so the artifact is never held whole
+viprs pyramid scan.tif sheet.pvec --storage pvec --pvec-into drawing.pvec \
+  --pixel-to-source 0.5,0,0,-0.5,0,300 --spill-dir /var/tmp/viprs-spill --spill-budget 268435456
+
 # An archive viprs already wrote (--layout google) passes through byte for byte
 viprs pmtiles to-pvec scan.pmtiles sheet.pvec --pvec-into drawing.pvec --source-to-geo 1,0,2600000,0,1,1200000
 
@@ -408,6 +412,8 @@ viprs pvec calibrate plan.pvec --plan-scale 1:100 --paper-unit 0.001
 viprs pvec calibrate plan.pvec --measured 0,0,3000,0 --distance 3.0 --uncertainty 0.01
 viprs pvec calibrate plan.pvec --remove
 ```
+
+`info` prints a `Source revision: N bytes, sha256 DIGEST, params DIGEST, kind K, label "..."` line when the file carries a source revision record (kind 1 is a DWG, 3 a PDF), and `--json` a `source_revision` object with `source_digest`, `source_length`, `producer_params`, `source_kind` and `label`. A file with no record prints neither, and one whose descriptor does not decode exits 1 and names `source revision` (libviprs-cli#193).
 
 `info` also says what the file is as a whole (libviprs-cli#197): `Identity: lineage HEX, revision N, parent HEX, next id N, scheme N` (or `Identity: none`), `Artifact digest: HEX` and `Format: MAJOR.MINOR.PATCH`, and `--json` has `identity` (an object with `lineage`, `ordinal`, `parent`, `next_id`, `scheme`, `id_map`, `page_encoding` and `flags`, or `null`), `artifact_digest` and `format`. The digest is the one `validate` checks (`validate --json` only says `verified`). `Format` is the container header's version, with the patch always 0 (1.0.0 today), not the 1.6.0 capability format version.
 
@@ -449,6 +455,8 @@ These are PVec's own writers (`pvec-interchange`), behind the `pvec-export` feat
 `--pvec-into` is required: a `.pvec` needs at least one entity (WRT-01), and scan-only sheets stay out of v1 (ADR 0018). The output is a copy of the drawing with the raster added, so it may name the drawing itself to replace it. A drawing that declares capabilities or styles entities is refused, because adding a raster cannot carry those over yet.
 
 Under `--storage pvec` the grid is the un-centred Google grid and nothing else: `--tile-size` has to be 256, 512 or 1024, `--centre`, `--overlap`, `--layout` other than `google`, `--format raw` and the placeholder blank flags (`--skip-blank`, `--blank-tolerance`) are usage errors. `--drop-blanks` leaves a blank tile out as a not-stored tile. The placement is either `--pixel-to-source`, or the raster's own transform (`--geo-origin`/`--geo-scale`, or `--affine a,b,c,d,e,f`, the same flag `viprs geo` takes) composed with the drawing's calibration `--source-to-geo a,b,c,d,e,f`. No CRS is stored or checked: you assert that the raster and the calibration share one.
+
+`--spill-dir DIR` and `--spill-budget BYTES` (libviprs-cli#198, on `PvecWriter::with_spill`; libviprs#1867 and #1889) put the writer's encoded tiles in files under DIR and keep its memory inside the budget, so a large scan no longer sits in memory until the end (an A0 scan was 560 MiB in all with a plain writer and a flat 65 MiB at the finish with a spilling one). They go together, take a directory that already exists (a missing one exits 1 and names it), apply to `--storage pvec` only (exit 2 otherwise), and the artifact is the same bytes as without them. DIR is left empty when the run ends, whether it worked or not. Unlike `viprs pvec convert --spill-dir`, which creates a missing directory, this one has to exist already: a missing directory or a file is exit 1, naming it. `pmtiles to-pvec` builds its artifact in one piece and takes neither.
 
 `to-pvec` reads the georeference the archive stores since libviprs#1328, never re-encodes a tile, and refuses an archive that is not a Google, un-centred, overlap-free pyramid of 256, 512 or 1024 pixel PNG, JPEG or WebP tiles with a recorded source size. An archive that stores no georeference needs `--pixel-to-source`.
 
@@ -676,11 +684,11 @@ The `--render` flag requires `libpdfium.so` at runtime. Pre-compiled binaries ar
 ```bash
 # x86_64
 curl -L -o pdfium.tgz \
-  https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8085/pdfium-linux-x64.tgz
+  https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8212/pdfium-linux-x64.tgz
 
 # arm64
 curl -L -o pdfium.tgz \
-  https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8085/pdfium-linux-arm64.tgz
+  https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8212/pdfium-linux-arm64.tgz
 
 # Extract and install
 tar xzf pdfium.tgz
