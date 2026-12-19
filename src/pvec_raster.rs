@@ -413,6 +413,8 @@ pub(crate) fn refuse_stray_flags(args: &PyramidArgs) {
         (args.opacity.is_some(), "--opacity"),
         (args.attribution.is_some(), "--attribution"),
         (args.layer.is_some(), "--layer"),
+        (args.spill_dir.is_some(), "--spill-dir"),
+        (args.spill_budget.is_some(), "--spill-budget"),
     ] {
         if given {
             usage_error(

@@ -6,6 +6,10 @@ the `version` in `Cargo.toml`.
 
 ## [Unreleased]
 
+### Added
+
+- `--spill-dir DIR` and `--spill-budget BYTES` on `viprs pyramid --storage pvec` (libviprs-cli#198, on `PvecWriter::with_spill`, libviprs#1867 and #1889). The writer keeps its encoded tiles in files under DIR and its memory inside the budget, so the artifact is never built whole; the output is the same bytes as without them and DIR is empty afterwards, for a failed run too. They need each other, DIR has to exist (exit 1, naming it, when it does not), and any other storage is exit 2. A failed run also drops the writer before it exits, so its spill files go with it. `pmtiles to-pvec` stays as it was.
+
 ### Changed
 
 - The core pin moves to libviprs main `1771d642` (libviprs-cli#192). PVec comes from the registry at `=0.2.0` (`pvec-facade`, `pvec-capabilities`, `pvec-container`, `pvec-components`, `pvec-geometry`), `pvec-interchange`, `pvec-conformance` and `pvec-testkit` stay git dependencies at the tag commit `6a292ee1` since 0.2.0 does not publish them, and a `[patch]` table keeps those from pulling a second copy of the others. acadrust is the registry crate `libviprs-acadrust =0.1.0`, as in the core.

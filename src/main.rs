@@ -636,6 +636,27 @@ struct PyramidArgs {
     #[arg(long, value_name = "NAME", help_heading = "PVec raster")]
     layer: Option<String>,
 
+    /// Keep the writer's encoded tiles in files under this existing directory and its memory inside
+    /// `--spill-budget`, so the artifact is never held whole (`--storage pvec`). The output is the same
+    /// bytes as without it, and the directory is left empty when the run ends, good or failed.
+    #[arg(
+        long,
+        value_name = "DIR",
+        requires = "spill_budget",
+        help_heading = "PVec raster"
+    )]
+    spill_dir: Option<PathBuf>,
+
+    /// The writer's memory budget in bytes, before it spills into `--spill-dir` (`--storage pvec`).
+    #[arg(
+        long,
+        value_name = "BYTES",
+        requires = "spill_dir",
+        value_parser = clap::value_parser!(u64).range(1..),
+        help_heading = "PVec raster"
+    )]
+    spill_budget: Option<u64>,
+
     #[command(flatten)]
     pipeline: pipeline::PipelineArgs,
 }

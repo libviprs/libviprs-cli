@@ -201,6 +201,22 @@ fn a_failed_spilling_run_leaves_the_spill_root_empty_and_no_output() {
 }
 
 #[test]
+fn a_run_that_fails_at_the_last_step_leaves_the_spill_root_empty() {
+    let dir = fixture("late-failure");
+    let spill = dir.join("spill");
+    std::fs::create_dir(&spill).unwrap();
+    let (out, written) = pyramid(
+        &dir,
+        "no-such-dir/out.pvec",
+        &["--spill-dir", s(&spill), "--spill-budget", "4096"],
+    );
+    assert_eq!(code(&out), 1, "{}", stderr(&out));
+    assert!(!written.exists());
+    assert_eq!(entries(&spill), Vec::<String>::new());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn a_missing_or_unusable_spill_dir_exits_1_and_names_it() {
     let dir = fixture("missing");
     let missing = dir.join("no-such-dir");
