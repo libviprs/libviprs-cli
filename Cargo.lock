@@ -19,6 +19,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
+name = "acadrust"
+version = "0.6.9"
+source = "git+https://github.com/libviprs/acadrust?rev=4b2fea6a5819fe18eb6d498e2aa0fa0b7d2d3927#4b2fea6a5819fe18eb6d498e2aa0fa0b7d2d3927"
+dependencies = [
+ "anyhow",
+ "bitflags 2.13.2",
+ "byteorder",
+ "encoding_rs",
+ "flate2",
+ "foldhash",
+ "indexmap",
+ "itoa",
+ "memchr",
+ "memmap2",
+ "nom 7.1.3",
+ "oem_cp",
+ "once_cell",
+ "rayon",
+ "ryu",
+ "thiserror",
+ "web-time",
+ "whichever",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1441,10 +1466,11 @@ dependencies = [
 
 [[package]]
 name = "libviprs"
-version = "0.7.0"
-source = "git+https://github.com/libviprs/libviprs?rev=0193bfc140113a45c8b844d9e4a0bc1975b41640#0193bfc140113a45c8b844d9e4a0bc1975b41640"
+version = "0.8.0"
+source = "git+https://github.com/libviprs/libviprs?rev=33bf4341ef92caf836e66c8b87a926d74c404825#33bf4341ef92caf836e66c8b87a926d74c404825"
 dependencies = [
  "ab_glyph",
+ "acadrust",
  "blake3",
  "exr",
  "flate2",
@@ -1456,7 +1482,6 @@ dependencies = [
  "image-webp",
  "jxl-grid",
  "jxl-oxide",
- "libviprs-acadrust",
  "lopdf",
  "moxcms",
  "openjpeg2-pure-rs",
@@ -1485,41 +1510,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "libviprs-acadrust"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d5b8e7a9f39323ee617f9fefe2f7606b3f1b022ac2cde9cb630e572fb4112d9"
-dependencies = [
- "anyhow",
- "bitflags 2.13.2",
- "byteorder",
- "encoding_rs",
- "flate2",
- "foldhash",
- "indexmap",
- "itoa",
- "memchr",
- "memmap2",
- "nom 7.1.3",
- "oem_cp",
- "once_cell",
- "rayon",
- "ryu",
- "thiserror",
- "web-time",
- "whichever",
-]
-
-[[package]]
 name = "libviprs-cli"
 version = "0.7.0"
 dependencies = [
+ "acadrust",
  "anyhow",
  "clap",
  "ctrlc",
  "flate2",
  "libviprs",
- "libviprs-acadrust",
  "lopdf",
  "pvec-capabilities",
  "pvec-components",

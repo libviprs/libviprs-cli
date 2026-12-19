@@ -28,7 +28,7 @@ fn the_coverage_pins_table_names_the_current_pins() {
             .to_string()
     };
     let core = row("| libviprs |");
-    assert!(core.contains("| `0193bfc1`"), "libviprs row: {core}");
+    assert!(core.contains("| `33bf4341`"), "libviprs row: {core}");
     let pvec = row("| pvec (");
     assert!(pvec.contains("=0.2.0"), "pvec row: {pvec}");
     assert!(pvec.contains("6a292ee1"), "pvec row: {pvec}");

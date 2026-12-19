@@ -21,8 +21,7 @@ name: release
 # Features: the default set (`default = ["pdfium", "pvec-raster", "dwg-acadrust",
 # "pvec-convert"]` in Cargo.toml), exactly what `cargo install` gives. `pdfium` binds
 # libpdfium at runtime, so the tarball does not carry it (see README, Installation).
-# The rest is pure Rust, and PVec and acadrust come from the registry, so the build
-# needs no secret.
+# The rest is pure Rust, PVec comes from the registry and acadrust from a public git fork, so the build needs no secret.
 
 on:
   push:

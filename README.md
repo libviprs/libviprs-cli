@@ -633,7 +633,7 @@ viprs vector validate plan.pmtiles                 # structure, MVT tiles, vecto
 
 `info` and `validate` read a `.pmtiles` file and work in every build. `validate` exits 0 for a sound archive and 1 with one line per finding otherwise. A missing or unreadable file is a 1 too.
 
-**The DWG reader is a feature.** `views`, `build` and `report` need a build with a DWG reader: acadrust (`dwg-acadrust`, on by default), a pure Rust reader that needs no native library, taken by the core from the registry as `libviprs-acadrust`. `--provider acadrust` asks for it by name, and a plain `viprs vector build plan.dwg` uses it. The experimental ACadSharp reader and its `dwg-acadsharp` feature are gone (it moved out of the core into the unpublished `libviprs-dwg-acadsharp` crate), so `--provider acadsharp` is a usage error now. A build with no reader (`--no-default-features`) exits 1 and names the feature:
+**The DWG reader is a feature.** `views`, `build` and `report` need a build with a DWG reader: acadrust (`dwg-acadrust`, on by default), a pure Rust reader that needs no native library, taken by the core from the `libviprs/acadrust` fork (a git dependency). `--provider acadrust` asks for it by name, and a plain `viprs vector build plan.dwg` uses it. The experimental ACadSharp reader and its `dwg-acadsharp` feature are gone (it moved out of the core into the unpublished `libviprs-dwg-acadsharp` crate), so `--provider acadsharp` is a usage error now. A build with no reader (`--no-default-features`) exits 1 and names the feature:
 
 ```
 Error: this build has no DWG provider, so it cannot read a drawing. Rebuild with `--features dwg-acadrust`; `vector info` and `vector validate` still work
