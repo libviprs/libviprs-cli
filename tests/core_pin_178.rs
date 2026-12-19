@@ -16,14 +16,14 @@ fn the_pinned_core_has_the_notes_field() {
 }
 
 #[test]
-fn the_core_pin_is_libviprs_main_1771d642() {
-    const CORE: &str = "1771d642";
+fn the_core_pin_is_libviprs_main_0193bfc1() {
+    const CORE: &str = "0193bfc1";
     let root = env!("CARGO_MANIFEST_DIR");
     for file in ["Cargo.toml", "Cargo.lock"] {
         let text = std::fs::read_to_string(format!("{root}/{file}")).unwrap();
         assert!(
-            !text.contains("785c8a7b"),
-            "{file} still names the core at 785c8a7b"
+            !text.contains("1771d642"),
+            "{file} still names the core at 1771d642"
         );
         assert!(
             text.contains(&format!("rev = \"{CORE}"))

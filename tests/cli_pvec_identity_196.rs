@@ -384,19 +384,24 @@ fn the_two_previous_flags_need_each_other() {
 }
 
 #[test]
-fn identity_on_a_paper_layout_run_is_a_usage_error() {
+fn identity_on_a_paper_layout_run_writes_an_id_map_beside_every_sheet() {
     let dir = scratch("paper");
     let sample =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/vector/sample_AC1018.dwg");
     let out_dir = dir.join("sheets");
     let out = run(&["pvec", "convert", s(&sample), s(&out_dir), "--identity"]);
-    assert_eq!(code(&out), 2, "{}", stderr(&out));
-    assert!(
-        stderr(&out).contains("--identity needs --model"),
-        "{}",
-        stderr(&out)
-    );
-    assert!(!out_dir.exists());
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let sheets: Vec<String> = names(&out_dir)
+        .into_iter()
+        .filter(|n| n.ends_with(".pvec"))
+        .collect();
+    assert!(sheets.len() >= 2, "{sheets:?}");
+    for sheet in &sheets {
+        let map = std::fs::read(out_dir.join(format!("{sheet}.idmap"))).unwrap();
+        let header = identity_of(&out_dir.join(sheet));
+        assert_eq!(header.ordinal, 0);
+        assert_eq!(header.id_map, sha256(&map));
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 
