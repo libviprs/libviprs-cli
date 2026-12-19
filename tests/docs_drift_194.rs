@@ -4,12 +4,6 @@ fn read(name: &str) -> String {
     fs::read_to_string(format!("{}/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
 }
 
-fn unreleased(changelog: &str) -> &str {
-    let start = changelog.find("## [Unreleased]").unwrap();
-    let end = changelog.find("## [0.7.0]").unwrap();
-    &changelog[start..end]
-}
-
 #[test]
 fn the_readme_points_at_the_pdfium_build_the_core_uses() {
     let readme = read("README.md");
@@ -59,7 +53,9 @@ fn the_release_notes_and_workflow_name_the_real_default_set() {
 #[test]
 fn the_changelog_and_readme_say_what_pvec_info_prints_for_the_source_revision() {
     let changelog = read("CHANGELOG.md");
-    let section = unreleased(&changelog);
+    let start = changelog.find("## [Unreleased]").unwrap();
+    let end = changelog.find("## [0.7.0]").unwrap();
+    let section = &changelog[start..end];
     for needle in [
         "libviprs-cli#193",
         "Source revision",
