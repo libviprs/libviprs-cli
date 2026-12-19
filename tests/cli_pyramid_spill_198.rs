@@ -25,14 +25,32 @@ fn s(p: &Path) -> &str {
     p.to_str().unwrap()
 }
 
-fn scratch(tag: &str) -> PathBuf {
+fn pyramid(dir: &Path, out_name: &str, extra: &[&str]) -> (Output, PathBuf) {
+    let out_path = dir.join(out_name);
+    let input = dir.join("scan.png");
+    let drawing = dir.join("drawing.pvec");
+    let mut args = vec![
+        "pyramid",
+        s(&input),
+        s(&out_path),
+        "--storage",
+        "pvec",
+        "--pvec-into",
+        s(&drawing),
+        "--pixel-to-source",
+        "1,0,0,-1,0,500",
+    ];
+    args.extend_from_slice(extra);
+    (run(&args), out_path)
+}
+
+fn fixture(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("viprs-spill-198-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-fn drawing(dir: &Path) -> PathBuf {
+    let scan = dir.join("scan.png");
+    let out = run(&["test-image", s(&scan), "--width", "700", "--height", "500"]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
     let mut w = PvecWriter::new(Manifest {
         metres_per_unit: 1.0,
         bounds: Bounds2 {
@@ -57,41 +75,7 @@ fn drawing(dir: &Path) -> PathBuf {
         w.push(EntityId::new(i).unwrap(), &Curve::Polyline(line))
             .unwrap();
     }
-    let path = dir.join("drawing.pvec");
-    std::fs::write(&path, w.finish().unwrap()).unwrap();
-    path
-}
-
-fn scan(dir: &Path) -> PathBuf {
-    let path = dir.join("scan.png");
-    let out = run(&["test-image", s(&path), "--width", "700", "--height", "500"]);
-    assert_eq!(code(&out), 0, "{}", stderr(&out));
-    path
-}
-
-fn pyramid(dir: &Path, out_name: &str, extra: &[&str]) -> (Output, PathBuf) {
-    let out_path = dir.join(out_name);
-    let input = dir.join("scan.png");
-    let drawing = dir.join("drawing.pvec");
-    let mut args = vec![
-        "pyramid",
-        s(&input),
-        s(&out_path),
-        "--storage",
-        "pvec",
-        "--pvec-into",
-        s(&drawing),
-        "--pixel-to-source",
-        "1,0,0,-1,0,500",
-    ];
-    args.extend_from_slice(extra);
-    (run(&args), out_path)
-}
-
-fn fixture(tag: &str) -> PathBuf {
-    let dir = scratch(tag);
-    scan(&dir);
-    drawing(&dir);
+    std::fs::write(dir.join("drawing.pvec"), w.finish().unwrap()).unwrap();
     dir
 }
 
