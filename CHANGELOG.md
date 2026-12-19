@@ -6,8 +6,13 @@ the `version` in `Cargo.toml`.
 
 ## [Unreleased]
 
+### Added
+
+- `viprs pvec info` prints the source revision record of a file that has one, `Source revision: N bytes, sha256 ..., params ..., kind K, label "..."`, and `--json` a `source_revision` object (libviprs-cli#193). The descriptor is read through the facade now, so a file whose descriptor does not decode exits 1 and names `source revision`.
+
 ### Changed
 
+- The README names the `pdfium-8212` build of libpdfium, the one the core moved to (libviprs#1824), instead of `pdfium-8085`. COVERAGE.md's pins table names libviprs `1771d642` and PVec `=0.2.0`, and says what moved. RELEASING.md and the release workflow's comments name the real default set (`pdfium`, `pvec-raster`, `dwg-acadrust`, `pvec-convert`) with PVec and acadrust from the registry. The README's resume paragraph says a dedupe or checksum resume writes `.libviprs-job.refs` and skips finished tiles (libviprs#1892), and COVERAGE.md has a row for each core and PVec item the CLI leaves out on purpose (libviprs-cli#194).
 - The core pin moves to libviprs main `1771d642` (libviprs-cli#192). PVec comes from the registry at `=0.2.0` (`pvec-facade`, `pvec-capabilities`, `pvec-container`, `pvec-components`, `pvec-geometry`), `pvec-interchange`, `pvec-conformance` and `pvec-testkit` stay git dependencies at the tag commit `6a292ee1` since 0.2.0 does not publish them, and a `[patch]` table keeps those from pulling a second copy of the others. acadrust is the registry crate `libviprs-acadrust =0.1.0`, as in the core.
 
 ### Removed
