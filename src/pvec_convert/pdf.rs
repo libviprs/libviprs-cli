@@ -106,7 +106,6 @@ pub(super) fn run(args: &ConvertArgs) {
         ));
     }
     if let Err(e) = publish_staged(&staged, &dest, out.id_map.as_deref()) {
-        drop_staged(&dest);
         fail(&e);
     }
     let name = dest.file_name().map_or_else(

@@ -824,13 +824,19 @@ mod imp {
             std::fs::write(sibling(staged, ".idmap"), map)
                 .map_err(|e| format!("cannot write {}: {e}", sibling(dest, ".idmap").display()))?;
         }
+        let mut renamed = Vec::new();
         for suffix in ["", ".report.json", ".idmap"] {
             if suffix == ".idmap" && id_map.is_none() {
                 continue;
             }
             let to = sibling(dest, suffix);
-            std::fs::rename(sibling(staged, suffix), &to)
-                .map_err(|e| format!("cannot write {}: {e}", to.display()))?;
+            if let Err(e) = std::fs::rename(sibling(staged, suffix), &to) {
+                for done in renamed {
+                    let _ = std::fs::remove_file(done);
+                }
+                return Err(format!("cannot write {}: {e}", to.display()));
+            }
+            renamed.push(to);
         }
         Ok(())
     }
@@ -906,8 +912,6 @@ mod imp {
         }
     }
 
-    /// The error with its causes, and the flag to pass when the drawing declares no unit and none
-    /// was given.
     pub(super) fn explain(
         e: &(dyn std::error::Error + 'static),
         unit_given: bool,
@@ -1041,7 +1045,6 @@ mod imp {
                         && let Err(e) = publish_staged(staged, &dest, out.id_map.as_deref())
                     {
                         drop_staged(staged);
-                        drop_staged(&dest);
                         fail(&e);
                     }
                     eprintln!("model  written  {} ({} entities)", name(&dest), out.written);
