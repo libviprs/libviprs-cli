@@ -34,6 +34,45 @@ pub(crate) struct ReadArgs {
     pub(crate) json: bool,
 }
 
+/// `viprs pvec resolve`.
+#[derive(Args)]
+#[cfg_attr(not(feature = "pvec-raster"), allow(dead_code))]
+pub(crate) struct ResolveArgs {
+    /// The `.pvec` to ask.
+    pub(crate) file: PathBuf,
+
+    /// The lineage the ids were read in, 32 hex digits (the `lineage` of `viprs pvec info --json`).
+    #[arg(long, value_name = "HEX", value_parser = lineage)]
+    pub(crate) lineage: [u8; 16],
+
+    /// The revision (ordinal) of that lineage the ids were seen at.
+    #[arg(long, value_name = "N")]
+    pub(crate) seen: u32,
+
+    /// Print `{"v": 1, "lineage", "seen", "results": [...]}` instead of lines. A result has the `id`, its
+    /// `resolution` (`exact`, `changed`, `successor`, `gone` or `unknown`) and, for the first three, the
+    /// `entity` it is now or the `successor` id.
+    #[arg(long)]
+    pub(crate) json: bool,
+
+    /// The stable ids to resolve (numbers, as `viprs pvec ids` prints them).
+    #[arg(value_name = "ID", required = true, num_args = 1..)]
+    pub(crate) ids: Vec<u64>,
+}
+
+fn lineage(text: &str) -> Result<[u8; 16], String> {
+    const SHAPE: &str = "expected 32 hex digits";
+    if text.len() != 32 || !text.is_ascii() {
+        return Err(SHAPE.into());
+    }
+    let mut bytes = [0u8; 16];
+    for (byte, pair) in bytes.iter_mut().zip(text.as_bytes().chunks(2)) {
+        let digits = std::str::from_utf8(pair).map_err(|_| SHAPE)?;
+        *byte = u8::from_str_radix(digits, 16).map_err(|_| SHAPE)?;
+    }
+    Ok(bytes)
+}
+
 /// `viprs pvec calibrate`.
 #[derive(Args)]
 #[command(group(

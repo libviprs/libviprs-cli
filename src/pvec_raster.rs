@@ -60,6 +60,12 @@ enum PvecCommand {
     /// Open a `.pvec` with its checksums and digest checked and decode
     /// everything in it; exits 1 naming what failed.
     Validate(crate::pvec_read::ReadArgs),
+    /// The stable id of every entity, one `ENTITY<TAB>ID` line each. A file with no identity
+    /// section prints nothing.
+    Ids(crate::pvec_read::ReadArgs),
+    /// What became of a stable id seen at an older revision of a lineage: exact, changed,
+    /// successor, gone or unknown.
+    Resolve(crate::pvec_read::ResolveArgs),
     /// Every text record: entity, x, y, height, rotation and the text.
     Text(crate::pvec_read::ReadArgs),
     /// Set, replace or drop the scale record of a `.pvec`, in place.
@@ -531,6 +537,10 @@ pub fn run(args: PvecArgs) {
         #[cfg(feature = "pvec-raster")]
         PvecCommand::Text(a) => crate::pvec_read::imp::text(&a.file, a.json),
         #[cfg(feature = "pvec-raster")]
+        PvecCommand::Ids(a) => crate::pvec_read::imp::ids(&a.file, a.json),
+        #[cfg(feature = "pvec-raster")]
+        PvecCommand::Resolve(a) => crate::pvec_read::imp::resolve(&a),
+        #[cfg(feature = "pvec-raster")]
         PvecCommand::Calibrate(a) => crate::pvec_read::imp::calibrate(&a),
         #[cfg(feature = "pvec-raster")]
         PvecCommand::Pick(a) => crate::pvec_query::imp::pick(&a),
@@ -547,6 +557,10 @@ pub fn run(args: PvecArgs) {
         PvecCommand::Validate(_) => missing_feature("`viprs pvec validate`"),
         #[cfg(not(feature = "pvec-raster"))]
         PvecCommand::Text(_) => missing_feature("`viprs pvec text`"),
+        #[cfg(not(feature = "pvec-raster"))]
+        PvecCommand::Ids(_) => missing_feature("`viprs pvec ids`"),
+        #[cfg(not(feature = "pvec-raster"))]
+        PvecCommand::Resolve(_) => missing_feature("`viprs pvec resolve`"),
         #[cfg(not(feature = "pvec-raster"))]
         PvecCommand::Calibrate(_) => missing_feature("`viprs pvec calibrate`"),
     }
