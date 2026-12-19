@@ -187,6 +187,8 @@ The pin is its own commit (the first of CV2.1), gated on its own, so a regressio
 | Line style, hatch and provenance streams decoded | `pvec validate` decodes them, no test writes one | partial |
 | Paint order, stroke and fill paint, clip, semantic class streams | `pvec info` lists them by name; nothing decodes them | partial |
 | Background fill (27) and entity link (28) streams | `pvec info` (count and link list), `pvec validate` (decoded) | covered (libviprs-cli#172) |
+| `PvecReader::identity` (`IdentityHeader`) and `descriptor` (`artifact_digest`, `format`) | `pvec info` (an `Identity:` line, `Artifact digest:` and `Format:`, and `identity`, `artifact_digest` and `format` in `--json`) | covered (libviprs-cli#197) |
+| `PvecReader::stable_ids`, `PvecReader::resolve` (`Resolution`) | `pvec ids`, `pvec resolve` | covered (libviprs-cli#197) |
 | `PvecReader::{calibration, georeference, effective_scale}` | `pvec info` (scale with its provenance, the georeference object) | covered (CV1.1) |
 | PVec's validation: container structure and limits, block checksums, artifact digest (`ContainerReader::{validate, verify_artifact_digest}`) | `pvec validate`, held to PVec's own validator in the tests | covered (CV1.2) |
 | Each raster's tiles (`validate_raster`) and the CAL-11 residual (`check_residual`), reported without failing the file | `pvec validate` | covered (CV1.2) |

@@ -402,6 +402,10 @@ viprs pvec validate plan.pvec
 # Every text record: entity, x, y, height, rotation, text (tab-separated, or --json)
 viprs pvec text plan.pvec
 
+# Stable ids (a file made with --identity): entity and id, then what became of ids seen at an older revision
+viprs pvec ids plan.pvec
+viprs pvec resolve plan.pvec --lineage 0f1e2d3c4b5a69788796a5b4c3d2e1f0 --seen 0 3 4 7
+
 # Set the scale record, rewritten in place (a temporary beside it, renamed over it)
 viprs pvec calibrate plan.pvec --scale 0.001 --note "title block"
 viprs pvec calibrate plan.pvec --plan-scale 1:100 --paper-unit 0.001
@@ -410,6 +414,10 @@ viprs pvec calibrate plan.pvec --remove
 ```
 
 `info` prints a `Source revision: N bytes, sha256 DIGEST, params DIGEST, kind K, label "..."` line when the file carries a source revision record (kind 1 is a DWG, 3 a PDF), and `--json` a `source_revision` object with `source_digest`, `source_length`, `producer_params`, `source_kind` and `label`. A file with no record prints neither, and one whose descriptor does not decode exits 1 and names `source revision` (libviprs-cli#193).
+
+`info` also says what the file is as a whole (libviprs-cli#197): `Identity: lineage HEX, revision N, parent HEX, next id N, scheme N` (or `Identity: none`), `Artifact digest: HEX` and `Format: MAJOR.MINOR.PATCH`, and `--json` has `identity` (an object with `lineage`, `ordinal`, `parent`, `next_id`, `scheme`, `id_map`, `page_encoding` and `flags`, or `null`), `artifact_digest` and `format`. The digest is the one `validate` checks (`validate --json` only says `verified`). `Format` is the container header's version, with the patch always 0 (1.0.0 today), not the 1.6.0 capability format version.
+
+`viprs pvec ids FILE [--json]` prints each entity with its stable id, `ENTITY<TAB>ID` a line, and nothing for a file with no identity section. `viprs pvec resolve FILE --lineage HEX --seen N ID... [--json]` is what a viewer does with an id it saw at revision N of a lineage: one line per id, `ID<TAB>exact<TAB>ENTITY` (the same entity, unchanged), `changed` (the entity, with new content), `successor` (the new id), `gone` or `unknown` (another lineage, a revision from the future, or a file with no identity). `--lineage` is the 32 hex digits `info` prints, and a malformed one, a `--seen` that is not a number or an id that is not a number is exit 2 (on the facade's `PvecReader::stable_ids` and `resolve`, PVec#393, #450 and #463). With `--identity` and `--previous` on `pvec convert` this is the shell-level check that a revision kept its promise.
 
 `validate` gives the verdict PVec's own `pvec validate` gives, and the tests hold it to that tool's library. A raster whose tiles the reader refuses, a calibration it refuses (the CAL-11 residual check included) and a component stream that does not decode are reported with what refused them, and none of them fails the file, because the geometry does not depend on them; PVec's validator does not read the streams at all. With `--json` it prints its report either way, `"valid": false` with the `rule` and `error` when the file fails, and still exits 1 then.
 

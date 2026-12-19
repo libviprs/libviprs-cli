@@ -11,16 +11,16 @@ use pvec_components::{BackgroundFillStream, EntityLinkStream, check_residual};
 use pvec_container::integrity::DigestStatus;
 use pvec_container::source::MemorySource;
 use pvec_container::{ContainerReader, ReadError, ReaderConfig};
-use pvec_facade::PvecReader;
 use pvec_facade::components::{
     HatchStream, LayerStream, LineStyleStream, ProvenanceStream, SkipReason, Stream, TextStream,
 };
 use pvec_facade::unstable::{
     Calibration, CrsKind, EffectiveScale, FitMethod, Provenance, ScaleClaim, recalibrate_file,
 };
+use pvec_facade::{PvecReader, Resolution, StableId};
 use serde_json::{Value, json};
 
-use super::CalibrateArgs;
+use super::{CalibrateArgs, ResolveArgs};
 use crate::operational_error;
 use crate::pvec_raster::imp::{chain, open_pvec, read_file};
 
@@ -129,10 +129,18 @@ pub(crate) fn info(file: &Path, as_json: bool) {
     let scale = reader
         .effective_scale()
         .unwrap_or_else(|e| refused(file, "calibration", &e));
-    let source_revision = reader
+    let descriptor = reader
         .descriptor()
-        .unwrap_or_else(|e| refused(file, "source revision", &e))
-        .source;
+        .unwrap_or_else(|e| refused(file, "source revision", &e));
+    let source_revision = descriptor.source;
+    let identity = reader
+        .identity()
+        .unwrap_or_else(|e| refused(file, "identity section", &e));
+    let artifact_digest = descriptor.artifact_digest.map(|d| hex(&d));
+    let format = format!(
+        "{}.{}.{}",
+        descriptor.format.0, descriptor.format.1, descriptor.format.2
+    );
     let spatial_index = reader
         .spatial_directory()
         .unwrap_or_else(|e| refused(file, "spatial directory", &e))
@@ -230,6 +238,20 @@ pub(crate) fn info(file: &Path, as_json: bool) {
             "scale": scale,
             "georeference": georeference,
         });
+        document["identity"] = identity.as_ref().map_or(Value::Null, |h| {
+            json!({
+                "lineage": hex(&h.lineage),
+                "ordinal": h.ordinal,
+                "parent": hex(&h.parent),
+                "next_id": h.next_id,
+                "scheme": h.scheme,
+                "id_map": hex(&h.id_map),
+                "page_encoding": h.page_encoding,
+                "flags": h.flags,
+            })
+        });
+        document["artifact_digest"] = json!(artifact_digest);
+        document["format"] = json!(format);
         if let Some(r) = &source_revision {
             document["source_revision"] = json!({
                 "source_digest": hex(&r.source_digest),
@@ -336,6 +358,22 @@ pub(crate) fn info(file: &Path, as_json: bool) {
             r.label
         );
     }
+    match &identity {
+        Some(h) => println!(
+            "Identity: lineage {}, revision {}, parent {}, next id {}, scheme {}",
+            hex(&h.lineage),
+            h.ordinal,
+            hex(&h.parent),
+            h.next_id,
+            h.scheme
+        ),
+        None => println!("Identity: none"),
+    }
+    println!(
+        "Artifact digest: {}",
+        artifact_digest.as_deref().unwrap_or("none")
+    );
+    println!("Format: {format}");
     match georeference {
         Some(g) => println!(
             "Georeference: {} ({}, {} control points)",
@@ -570,6 +608,87 @@ pub(crate) fn text(file: &Path, as_json: bool) {
             r.height,
             r.rotation
         );
+    }
+}
+
+pub(crate) fn ids(file: &Path, as_json: bool) {
+    let ids = open_pvec(file).stable_ids().unwrap_or_else(|e| {
+        operational_error(&format!(
+            "reading the stable ids of {}: {}",
+            file.display(),
+            chain(&e)
+        ))
+    });
+    if as_json {
+        let rows: Vec<Value> = ids
+            .iter()
+            .map(|(entity, id)| json!({ "entity": entity.index(), "id": id.get() }))
+            .collect();
+        println!("{}", json!({ "v": 1, "kind": "pvec", "ids": rows }));
+        return;
+    }
+    for (entity, id) in &ids {
+        println!("{}\t{}", entity.index(), id.get());
+    }
+}
+
+pub(crate) fn resolve(args: &ResolveArgs) {
+    let reader = open_pvec(&args.file);
+    let results: Vec<(u64, &'static str, Option<u64>)> = args
+        .ids
+        .iter()
+        .map(|&id| {
+            let answer = reader
+                .resolve(&args.lineage, args.seen, StableId::new(id))
+                .unwrap_or_else(|e| {
+                    operational_error(&format!(
+                        "resolving {id} in {}: {}",
+                        args.file.display(),
+                        chain(&e)
+                    ))
+                });
+            match answer {
+                Resolution::Exact(e) => (id, "exact", Some(u64::from(e.index()))),
+                Resolution::Changed(e) => (id, "changed", Some(u64::from(e.index()))),
+                Resolution::Successor(s) => (id, "successor", Some(s.get())),
+                Resolution::Gone => (id, "gone", None),
+                Resolution::Unknown => (id, "unknown", None),
+                _ => (id, "other", None),
+            }
+        })
+        .collect();
+    if args.json {
+        let rows: Vec<Value> = results
+            .iter()
+            .map(|(id, word, detail)| {
+                let mut row = json!({ "id": id, "resolution": word });
+                if let Some(n) = detail {
+                    row[if *word == "successor" {
+                        "successor"
+                    } else {
+                        "entity"
+                    }] = json!(n);
+                }
+                row
+            })
+            .collect();
+        println!(
+            "{}",
+            json!({
+                "v": 1,
+                "kind": "pvec",
+                "lineage": hex(&args.lineage),
+                "seen": args.seen,
+                "results": rows,
+            })
+        );
+        return;
+    }
+    for (id, word, detail) in &results {
+        match detail {
+            Some(n) => println!("{id}\t{word}\t{n}"),
+            None => println!("{id}\t{word}"),
+        }
     }
 }
 
