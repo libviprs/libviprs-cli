@@ -434,3 +434,26 @@ fn a_parent_the_core_refuses_exits_1_names_it_and_leaves_nothing() {
     assert_eq!(names(&out_dir), Vec::<String>::new());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_failed_publish_removes_only_what_this_run_renamed() {
+    let dir = scratch("publish-failure");
+    let input = drawing(&dir, None);
+    let out_dir = dir.join("out");
+    let report = out_dir.join("plan.pvec.report.json");
+    std::fs::create_dir_all(report.join("in-the-way")).unwrap();
+    let old_map = out_dir.join("plan.pvec.idmap");
+    std::fs::write(&old_map, b"older map").unwrap();
+
+    let out = model(&input, &out_dir, &["--identity"]);
+    assert_eq!(code(&out), 1, "{}", stderr(&out));
+    assert_eq!(std::fs::read(&old_map).unwrap(), b"older map");
+    assert!(report.join("in-the-way").is_dir());
+    assert!(!out_dir.join("plan.pvec").exists());
+    assert!(
+        !names(&out_dir).iter().any(|n| n.starts_with('.')),
+        "{:?}",
+        names(&out_dir)
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
