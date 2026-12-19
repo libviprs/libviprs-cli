@@ -111,6 +111,7 @@ The pin is its own commit (the first of CV2.1), gated on its own, so a regressio
 | Object store sink (key prefix, image name) | the object-store key layout written into a directory; `object-store://`, with `s3://` as a deprecated alias | covered (CV2.3) |
 | Network object store (S3, HTTP) | none | not-CLI: the core ships no network transport by design (libviprs#1119); upload the directory with `aws s3 sync` or `rclone` |
 | PVec raster sink | `--storage pvec` | covered |
+| `PvecWriter::with_spill` for the raster sink (the encoded tiles in files, the finish inside a budget; libviprs#1867, #1889) | `pyramid --storage pvec --spill-dir DIR --spill-budget BYTES`; `pmtiles to-pvec` builds through `write_rasters` and `publish(bytes)` and takes neither | covered (libviprs-cli#198) |
 
 ## PMTiles
 
