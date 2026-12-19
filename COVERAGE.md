@@ -142,6 +142,7 @@ The pin is its own commit (the first of CV2.1), gated on its own, so a regressio
 | Capability | viprs `pvec` | Status |
 |---|---|---|
 | DWG to `.pvec` per paper layout, one layout, or model space; stem; unit; geometry only; regions | `convert` | covered |
+| `PvecConversion::source_revision`, `PvecLayoutSet::source_revision`, `PdfConversion::source_revision` (the source revision record on write, libviprs#1840) | `pvec convert --source-revision LABEL` (sheets, `--model`, a PDF page) and `plot --format pvec --source-revision LABEL`; a usage error for `plot --format pdf\|pmtiles` | covered (libviprs-cli#195) |
 | `PvecConversion::annotations` (TEXT, MTEXT and the rest into the text stream, HATCH and SOLID into the hatch stream) | `convert --annotations` | covered (CV2.1); `texts` and `fills` on their own are missing, later |
 | `PvecConversion::element_rules` (layer, block, colour and lineweight rules for the regions step) | `convert --regions --element-rule` | covered (CV2.1) |
 | `PvecConversion::thumbnail`, `pvec::thumbnail` (a PNG of a sheet, strokes only) | `convert --thumbnail` (sheets only, a usage error with `--model` because the core does not cap the height), `pvec thumbnail` (caps width and height; feature `pvec-raster-thumbnail`) | covered (CV2.1) |
