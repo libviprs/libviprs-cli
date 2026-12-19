@@ -60,7 +60,7 @@ full = [
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 ctrlc = "3"
-libviprs = { git = "https://github.com/libviprs/libviprs", rev = "1771d642ac64b2c9baa628653164cb2ef2dbdd44", default-features = false }
+libviprs = { git = "https://github.com/libviprs/libviprs", rev = "0193bfc140113a45c8b844d9e4a0bc1975b41640", default-features = false }
 pvec-facade = { package = "pvec-facade", version = "=0.2.0", features = ["unstable-stream"], optional = true }
 pvec-capabilities = { version = "=0.2.0", optional = true }
 pvec-container = { version = "=0.2.0", optional = true }

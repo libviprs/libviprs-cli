@@ -1442,7 +1442,7 @@ dependencies = [
 [[package]]
 name = "libviprs"
 version = "0.7.0"
-source = "git+https://github.com/libviprs/libviprs?rev=1771d642ac64b2c9baa628653164cb2ef2dbdd44#1771d642ac64b2c9baa628653164cb2ef2dbdd44"
+source = "git+https://github.com/libviprs/libviprs?rev=0193bfc140113a45c8b844d9e4a0bc1975b41640#0193bfc140113a45c8b844d9e4a0bc1975b41640"
 dependencies = [
  "ab_glyph",
  "blake3",
