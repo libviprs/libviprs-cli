@@ -5,13 +5,6 @@ use std::process::{Command, Output};
 
 use pvec_facade::PvecReader;
 
-fn run(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_viprs"))
-        .args(args)
-        .output()
-        .expect("viprs must spawn")
-}
-
 fn code(out: &Output) -> i32 {
     out.status.code().expect("the process must exit normally")
 }
@@ -30,10 +23,6 @@ fn scratch(tag: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
-}
-
-fn sample() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/vector/sample_AC1018.dwg")
 }
 
 fn names(dir: &Path) -> Vec<String> {
@@ -74,10 +63,14 @@ fn artifact_digest(file: &Path) -> [u8; 32] {
 }
 
 fn convert(out_dir: &Path, extra: &[&str]) -> Output {
-    let input = sample();
+    let input =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/vector/sample_AC1018.dwg");
     let mut args = vec!["pvec", "convert", s(&input), s(out_dir)];
     args.extend_from_slice(extra);
-    run(&args)
+    Command::new(env!("CARGO_BIN_EXE_viprs"))
+        .args(&args)
+        .output()
+        .expect("viprs must spawn")
 }
 
 #[test]
@@ -188,6 +181,50 @@ fn a_failed_run_leaves_no_sheet_report_or_id_map_it_did_not_have() {
     let parent = sheets(&r0);
     std::fs::write(r0.join(format!("{}.idmap", parent[0])), b"junk").unwrap();
 
+    std::fs::create_dir_all(&r1).unwrap();
+    std::fs::write(r1.join("keep.txt"), b"mine").unwrap();
+    let out = convert(&r1, &["--previous", s(&r0), "--previous-id-map", s(&r0)]);
+    assert_eq!(code(&out), 1, "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains(s(&r0.join(&parent[0]))),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(names(&r1), ["keep.txt"]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_failed_run_removes_the_directory_it_made() {
+    let dir = scratch("failed-dir");
+    let (r0, r1) = (dir.join("r0"), dir.join("r1"));
+    let out = convert(&r0, &["--identity", "--layout", "Layout1"]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let parent = sheets(&r0);
+    std::fs::write(r0.join(format!("{}.idmap", parent[0])), b"junk").unwrap();
+    let out = convert(&r1, &["--previous", s(&r0), "--previous-id-map", s(&r0)]);
+    assert_eq!(code(&out), 1, "{}", stderr(&out));
+    assert!(!r1.exists());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_parent_sheet_without_its_id_map_fails_instead_of_starting_a_lineage() {
+    let dir = scratch("no-map");
+    let (r0, r1, elsewhere) = (dir.join("r0"), dir.join("r1"), dir.join("elsewhere"));
+    let out = convert(&r0, &["--identity"]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let parents = sheets(&r0);
+    std::fs::create_dir_all(&elsewhere).unwrap();
+
+    let out = convert(
+        &r1,
+        &["--previous", s(&r0), "--previous-id-map", s(&elsewhere)],
+    );
+    assert_eq!(code(&out), 1, "{}", stderr(&out));
+    assert!(!r1.exists());
+
+    std::fs::remove_file(r0.join(format!("{}.idmap", parents[0]))).unwrap();
     std::fs::create_dir_all(&r1).unwrap();
     std::fs::write(r1.join("keep.txt"), b"mine").unwrap();
     let out = convert(&r1, &["--previous", s(&r0), "--previous-id-map", s(&r0)]);
