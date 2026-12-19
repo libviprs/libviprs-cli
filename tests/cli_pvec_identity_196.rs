@@ -157,17 +157,6 @@ fn chain_conforms(old: (&Path, &Path), new: (&Path, &Path)) {
     );
 }
 
-fn same_inputs_conform(a: (&Path, &Path), b: (&Path, &Path)) {
-    let files = [s(a.0), s(a.1), s(b.0), s(b.1)];
-    let (outcome, _) = pvec_conformance::identity_check::dispatch(&files, true, false);
-    assert_eq!(
-        outcome.exit,
-        pvec_conformance::exit::CONFORMS,
-        "{}",
-        outcome.human
-    );
-}
-
 #[test]
 fn a_plain_conversion_has_no_identity_and_no_id_map() {
     let dir = scratch("plain");
@@ -266,9 +255,19 @@ fn two_compiles_of_the_same_inputs_are_the_same_bytes() {
         let out = model(&input, out_dir, &["--identity"]);
         assert_eq!(code(&out), 0, "{}", stderr(&out));
     }
-    same_inputs_conform(
-        (&a.join("plan.pvec"), &a.join("plan.pvec.idmap")),
-        (&b.join("plan.pvec"), &b.join("plan.pvec.idmap")),
+    let paths = [
+        a.join("plan.pvec"),
+        a.join("plan.pvec.idmap"),
+        b.join("plan.pvec"),
+        b.join("plan.pvec.idmap"),
+    ];
+    let files = [s(&paths[0]), s(&paths[1]), s(&paths[2]), s(&paths[3])];
+    let (outcome, _) = pvec_conformance::identity_check::dispatch(&files, true, false);
+    assert_eq!(
+        outcome.exit,
+        pvec_conformance::exit::CONFORMS,
+        "{}",
+        outcome.human
     );
     let _ = std::fs::remove_dir_all(dir);
 }
