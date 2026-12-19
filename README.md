@@ -39,17 +39,17 @@ tar xzf libviprs-cli-vX.Y.Z-<target>.tar.gz
 ./libviprs-cli-vX.Y.Z-<target>/viprs features
 ```
 
-Everything except `--render` on a vector PDF works with just that binary. For `--render`, put libpdfium next to it. The binary loads libpdfium at runtime and never looks in the current directory (on purpose, a planted library there would otherwise get loaded), so you point it at the folder with `PDFIUM_PATH`, or install the library where the system finds it. The release tarballs do not carry libpdfium. I take it from the [libviprs-dep `pdfium-8085` release](https://github.com/libviprs/libviprs-dep/releases/tag/pdfium-8085), which is the build this version is tested against:
+Everything except `--render` on a vector PDF works with just that binary. For `--render`, put libpdfium next to it. The binary loads libpdfium at runtime and never looks in the current directory (on purpose, a planted library there would otherwise get loaded), so you point it at the folder with `PDFIUM_PATH`, or install the library where the system finds it. The release tarballs do not carry libpdfium. I take it from the [libviprs-dep `pdfium-8212` release](https://github.com/libviprs/libviprs-dep/releases/tag/pdfium-8212), which is the build this version is tested against:
 
 ```bash
 cd libviprs-cli-vX.Y.Z-<target>
 
 # Linux x64
-curl -L https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8085/pdfium-linux-x64.tgz | tar xz
+curl -L https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8212/pdfium-linux-x64.tgz | tar xz
 export PDFIUM_PATH="$PWD/pdfium-linux-x64/lib"
 
 # macOS arm64
-curl -L https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8085/pdfium-mac-arm64.tgz | tar xz
+curl -L https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8212/pdfium-mac-arm64.tgz | tar xz
 export PDFIUM_PATH="$PWD/pdfium-mac-arm64/lib"
 ```
 
@@ -211,7 +211,7 @@ viprs pyramid large_photo.tiff --format png --concurrency 4
 
 `--memory-budget` streams a fresh run into a tile tree. Into an archive or an object store, or with `--resume` or `--verify`, the run uses the monolithic engine and says so on stderr, unless `--engine` names one of the streaming engines, which then take the budget wherever the pyramid goes. `--trace-level` output goes to stderr too, so stdout carries nothing but `--events`.
 
-Ctrl-C stops any pyramid run at the next tile and exits 130. A tile tree it leaves behind finishes with the same command plus `--resume`, to exactly the bytes an uninterrupted run writes. The resume checks the input file's BLAKE3 against the one the job started from, so a different image (even one the same size) is refused with exit 1 instead of finishing the tree with tiles from both.
+Ctrl-C stops any pyramid run at the next tile and exits 130. A tile tree it leaves behind finishes with the same command plus `--resume`, to exactly the bytes an uninterrupted run writes. The resume checks the input file's BLAKE3 against the one the job started from, so a different image (even one the same size) is refused with exit 1 instead of finishing the tree with tiles from both. A resume with `--dedupe-*` or `--checksum` also writes `.libviprs-job.refs` beside the checkpoint and skips the tiles that were already finished (libviprs#1892).
 
 #### Object store
 
@@ -400,6 +400,8 @@ viprs pvec calibrate plan.pvec --plan-scale 1:100 --paper-unit 0.001
 viprs pvec calibrate plan.pvec --measured 0,0,3000,0 --distance 3.0 --uncertainty 0.01
 viprs pvec calibrate plan.pvec --remove
 ```
+
+`info` prints a `Source revision: N bytes, sha256 DIGEST, params DIGEST, kind K, label "..."` line when the file carries a source revision record (kind 1 is a DWG, 3 a PDF), and `--json` a `source_revision` object with `source_digest`, `source_length`, `producer_params`, `source_kind` and `label`. A file with no record prints neither, and one whose descriptor does not decode exits 1 and names `source revision` (libviprs-cli#193).
 
 `validate` gives the verdict PVec's own `pvec validate` gives, and the tests hold it to that tool's library. A raster whose tiles the reader refuses, a calibration it refuses (the CAL-11 residual check included) and a component stream that does not decode are reported with what refused them, and none of them fails the file, because the geometry does not depend on them; PVec's validator does not read the streams at all. With `--json` it prints its report either way, `"valid": false` with the `rule` and `error` when the file fails, and still exits 1 then.
 
@@ -664,11 +666,11 @@ The `--render` flag requires `libpdfium.so` at runtime. Pre-compiled binaries ar
 ```bash
 # x86_64
 curl -L -o pdfium.tgz \
-  https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8085/pdfium-linux-x64.tgz
+  https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8212/pdfium-linux-x64.tgz
 
 # arm64
 curl -L -o pdfium.tgz \
-  https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8085/pdfium-linux-arm64.tgz
+  https://github.com/libviprs/libviprs-dep/releases/download/pdfium-8212/pdfium-linux-arm64.tgz
 
 # Extract and install
 tar xzf pdfium.tgz
