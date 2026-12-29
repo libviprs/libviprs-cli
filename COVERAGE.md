@@ -192,6 +192,7 @@ The pin is its own commit (the first of CV2.1), gated on its own, so a regressio
 | PVec's validation: container structure and limits, block checksums, artifact digest (`ContainerReader::{validate, verify_artifact_digest}`) | `pvec validate`, held to PVec's own validator in the tests | covered (CV1.2) |
 | Each raster's tiles (`validate_raster`) and the CAL-11 residual (`check_residual`), reported without failing the file | `pvec validate` | covered (CV1.2) |
 | `TextStream` records | `pvec text` | covered (CV1.3) |
+| `TextFontStream` (capability 32: faces and runs), `PdfImageReport::text_faces` and `text_font_runs`, the faces of a DWG's text styles | `pvec info` (`Text faces`, `Font runs`, `faces`), `pvec text --faces` and the `face` of `--json`, `pvec validate`, and the `text faces: N, font runs: M` line of `pvec convert` and `plot --format pvec` | covered (libviprs-cli#208) |
 | `recalibrate_file` | `pvec calibrate` | covered (CV1.4) |
 | Raster placements and tiles | `pvec rasters` | covered |
 | `PickIndex` (point, rect, nearest) | `pvec pick` | covered (CV2.5) |

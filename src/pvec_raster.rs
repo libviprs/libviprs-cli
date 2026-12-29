@@ -68,8 +68,9 @@ enum PvecCommand {
         about = "What became of a stable id seen at an older revision of a lineage: exact, changed, successor, gone or unknown"
     )]
     Resolve(crate::pvec_read::ResolveArgs),
-    /// Every text record: entity, x, y, height, rotation and the text.
-    Text(crate::pvec_read::ReadArgs),
+    /// Every text record: entity, x, y, height, rotation and the text, and with `--faces` the face
+    /// the text_font stream gives it.
+    Text(crate::pvec_read::TextArgs),
     /// Set, replace or drop the scale record of a `.pvec`, in place.
     Calibrate(crate::pvec_read::CalibrateArgs),
     /// The entity under a point, the entities a rectangle selects, or the nearest entity, through
@@ -539,7 +540,7 @@ pub fn run(args: PvecArgs) {
         #[cfg(feature = "pvec-raster")]
         PvecCommand::Validate(a) => crate::pvec_read::imp::validate(&a.file, a.json),
         #[cfg(feature = "pvec-raster")]
-        PvecCommand::Text(a) => crate::pvec_read::imp::text(&a.file, a.json),
+        PvecCommand::Text(a) => crate::pvec_read::imp::text(&a.read.file, a.read.json, a.faces),
         #[cfg(feature = "pvec-raster")]
         PvecCommand::Ids(a) => crate::pvec_read::imp::ids(&a.file, a.json),
         #[cfg(feature = "pvec-raster")]

@@ -36,6 +36,19 @@ pub(crate) struct ReadArgs {
 
 #[derive(Args)]
 #[cfg_attr(not(feature = "pvec-raster"), allow(dead_code))]
+pub(crate) struct TextArgs {
+    #[command(flatten)]
+    pub(crate) read: ReadArgs,
+
+    /// Append four more tab separated columns to each line: the face's class, its flags (`b` bold,
+    /// `i` italic, `n` narrow, or `-` for none), its weight and its name, or `-` four times for a
+    /// record no run of the text_font stream names. `--json` always has a `face` for each record.
+    #[arg(long)]
+    pub(crate) faces: bool,
+}
+
+#[derive(Args)]
+#[cfg_attr(not(feature = "pvec-raster"), allow(dead_code))]
 pub(crate) struct ResolveArgs {
     #[arg(help = "The `.pvec` to ask")]
     pub(crate) file: PathBuf,

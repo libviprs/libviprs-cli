@@ -469,8 +469,6 @@ mod imp {
     use crate::pipeline::{EXIT_INTERRUPTED, install_sigint};
     use crate::vector::with_causes;
 
-    /// How many of `unit` make a metre, for the length knobs of the regions step, which are in
-    /// drawing units. A unit that is not a plain length (or none) counts as metres.
     pub(super) fn units_per_metre(unit: SourceUnit) -> f64 {
         match unit {
             SourceUnit::Millimeters => 1000.0,
@@ -483,8 +481,6 @@ mod imp {
         }
     }
 
-    /// The regions step's knobs: the lengths are in metres, scaled to the drawing's unit, and the
-    /// defaults are the ones the step shipped with.
     pub(super) fn region_config(args: &ConvertArgs, per_metre: f64) -> RegionConfig {
         let r = &args.region_tuning;
         RegionConfig {
@@ -496,7 +492,6 @@ mod imp {
         }
     }
 
-    /// The scale the flags state, as a calibration, or `None` when none was given.
     fn calibration(args: &ConvertArgs) -> Result<Option<Calibration>, String> {
         let c = &args.calibration;
         let claim = |metres_per_source_unit, provenance| ScaleClaim {
@@ -505,7 +500,6 @@ mod imp {
             uncertainty: c.scale_uncertainty,
             note: c.scale_note.clone().unwrap_or_default(),
         };
-        // clap's group makes at most one of these present, and each one's companion with it.
         let scale = match (c.scale, c.plan_scale, c.paper_unit, c.measured, c.distance) {
             (Some(metres), ..) => claim(metres, ScaleProvenance::Manual),
             (None, Some((numerator, denominator)), Some(paper), ..) => claim(
@@ -531,8 +525,6 @@ mod imp {
             .map_err(|e| format!("the scale was refused: {}", with_causes(&e)))
     }
 
-    /// Brings the sidecar's id into the artifact at `artifact`: the calibration the flags state,
-    /// with the id as its external id.
     fn import(artifact: &Path, sidecar: &Path, calibration: &Calibration) -> String {
         match import_sidecar(artifact, sidecar, |_| Some(calibration.clone())) {
             Ok(_) => format!("calibration imported from {}", name(sidecar)),
@@ -545,8 +537,6 @@ mod imp {
         }
     }
 
-    /// The reader limits the flags ask for, or `None` when none was given. `SourceLimits` is
-    /// non-exhaustive, so it is the library's defaults with each flag written over its field.
     pub(super) fn source_limits(args: &ConvertArgs) -> Option<SourceLimits> {
         let l = &args.limits;
         if l.given().is_empty() {
@@ -583,9 +573,6 @@ mod imp {
         Some(limits)
     }
 
-    /// The view profile the flags ask for, or `None` when none was given. A sheet starts from the
-    /// print profile (its space is set by the core, so the layout name here is only a placeholder)
-    /// and model space from the default profile.
     pub(super) fn view_profile(args: &ConvertArgs, sheet: bool) -> Option<ViewProfile> {
         let v = &args.view;
         if v.given().is_empty() {
@@ -651,20 +638,12 @@ mod imp {
         Some(p)
     }
 
-    /// What a conversion says beyond "written", on stderr: each of the core's notes for the drawing as a
-    /// whole (`geodata-not-applied <reason>`, the refused hyperlinks and the rest, libviprs#1785), and the
-    /// georeference the drawing's GEODATA gave the artifact (the conversions here take no georeference
-    /// from anywhere else, and a sidecar is imported after this). `label` leads each line of a sheet and
-    /// is empty for model space. Two callers: `pvec convert` and `plot --format pvec`.
     pub(crate) fn say(out: &PvecConversionOutput, label: &str) {
         let lead = if label.is_empty() {
             String::new()
         } else {
             format!("{label}  ")
         };
-        // A paper sheet's report also carries what the sheet could not draw (the refused links of #1750 and
-        // the rest); model space has no sheet summary, so its notes are the whole-drawing ones alone.
-        // The xref lookup says what it could not find in the report's xref summary (`xref-not-found PATH`).
         let sheet = out.report.sheet.iter().flat_map(|s| &s.notes);
         let mut seen: Vec<&String> = Vec::new();
         for note in out.notes.iter().chain(sheet).chain(&out.report.xrefs.notes) {
@@ -673,8 +652,9 @@ mod imp {
                 eprintln!("{lead}note: {note}");
             }
         }
-        let crs = open_published(&out.artifact)
-            .ok()
+        let published = open_published(&out.artifact).ok();
+        let crs = published
+            .as_ref()
             .and_then(|r| r.calibration().ok().flatten())
             .and_then(|c| c.georeference.as_ref().map(|g| g.crs_id.to_string()));
         if let Some(crs) = crs {
@@ -685,10 +665,29 @@ mod imp {
             };
             eprintln!("{lead}georeference: {crs} (from the drawing's GEODATA)");
         }
+        #[cfg(feature = "pvec-raster")]
+        {
+            use pvec_facade::components::TextFontStream;
+            let fonts =
+                published
+                    .as_ref()
+                    .and_then(|r| r.streams().ok())
+                    .and_then(|(streams, _)| {
+                        streams
+                            .iter()
+                            .find(|s| s.capability == TextFontStream::CAPABILITY)
+                            .and_then(|s| TextFontStream::decode(&s.payload).ok())
+                    });
+            if let Some(f) = fonts {
+                eprintln!(
+                    "{lead}text faces: {}, font runs: {}",
+                    f.faces.len(),
+                    f.runs.len()
+                );
+            }
+        }
     }
 
-    /// The unit, the capabilities, the calibration, the view, the limits, the layout of the artifact,
-    /// the component streams, the regions step and the thumbnail, the same for model space and a sheet.
     fn configure<'a>(
         c: PvecConversion<'a>,
         args: &ConvertArgs,
@@ -697,7 +696,6 @@ mod imp {
         calibration: Option<&Calibration>,
         sheet: bool,
     ) -> PvecConversion<'a> {
-        // The profile replaces any earlier capability setting, so it goes first.
         let mut c = c;
         if let Some(p) = &args.capability.profile {
             c = c.profile(match p.as_str() {
@@ -724,7 +722,6 @@ mod imp {
         if let Some(cal) = calibration {
             c = c.calibration(cal.clone());
         }
-        // The limits ride on the view profile, so a profile goes before them.
         if let Some(p) = view_profile(args, sheet) {
             c = c.view_profile(p);
         }
@@ -750,7 +747,6 @@ mod imp {
                 StreamSelection::ALL
             })
             .annotations(args.annotations);
-        // Neither switch means the library's default, so the setter is only called with what was asked for.
         let c = match (args.hyperlinks, args.no_hyperlinks) {
             (true, _) => c.hyperlinks(true),
             (_, true) => c.hyperlinks(false),
@@ -856,7 +852,6 @@ mod imp {
         Some(Some((read(parent), read(map))))
     }
 
-    /// The PNG a conversion drew, beside its `.pvec` with the extension `.png`.
     #[cfg(feature = "pvec-raster-thumbnail")]
     fn save_thumbnail(artifact: &Path, png: Option<&[u8]>) -> Result<(), String> {
         let Some(png) = png else { return Ok(()) };
@@ -864,7 +859,6 @@ mod imp {
         std::fs::write(&to, png).map_err(|e| format!("cannot write {}: {e}", to.display()))
     }
 
-    /// `viprs pvec layouts`.
     pub(super) fn layouts(args: &LayoutsArgs) {
         let sheets = match paper_sheets::<AcadrustProvider>(CadSource::Path(&args.drawing)) {
             Ok(sheets) => sheets,
