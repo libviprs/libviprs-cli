@@ -813,8 +813,8 @@ mod with_facade {
         assert_eq!(
             v["text"],
             serde_json::json!([
-                {"entity": 0, "x": 100.0, "y": 250.0, "height": 2.5, "rotation": 0.0, "text": "ROOM 101"},
-                {"entity": 1, "x": 40.0, "y": 60.0, "height": 1.75, "rotation": 90.0, "text": "Stair B"},
+                {"entity": 0, "x": 100.0, "y": 250.0, "height": 2.5, "rotation": 0.0, "text": "ROOM 101", "face": null},
+                {"entity": 1, "x": 40.0, "y": 60.0, "height": 1.75, "rotation": 90.0, "text": "Stair B", "face": null},
             ])
         );
     }

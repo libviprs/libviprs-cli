@@ -1,9 +1,4 @@
-//! What `viprs pvec info`, `validate`, `text` and `calibrate` do once the command line is
-//! settled (libviprs-cli#147). Needs the `pvec-raster` feature, which is what brings PVec's facade
-//! in. Everything here reads through PVec's own crates at the revision the core pins: the facade's
-//! `PvecReader`, and for `validate` the container reader and the calibration check PVec's own
-//! validator uses, so what these commands say about a file is what PVec itself makes of it.
-
+use std::collections::HashSet;
 use std::path::Path;
 
 use pvec_capabilities::Registry;
@@ -12,7 +7,8 @@ use pvec_container::integrity::DigestStatus;
 use pvec_container::source::MemorySource;
 use pvec_container::{ContainerReader, ReadError, ReaderConfig};
 use pvec_facade::components::{
-    HatchStream, LayerStream, LineStyleStream, ProvenanceStream, SkipReason, Stream, TextStream,
+    FontClass, FontFace, HatchStream, LayerStream, LineStyleStream, ProvenanceStream, SkipReason,
+    Stream, TextFontStream, TextStream,
 };
 use pvec_facade::unstable::{
     Calibration, CrsKind, EffectiveScale, FitMethod, Provenance, ScaleClaim, recalibrate_file,
@@ -24,7 +20,6 @@ use super::{CalibrateArgs, ResolveArgs};
 use crate::operational_error;
 use crate::pvec_raster::imp::{chain, open_pvec, read_file};
 
-/// The word for a scale's provenance, as `info` prints it.
 fn provenance_name(p: &Provenance) -> &'static str {
     match p {
         Provenance::DeclaredUnit => "declared-unit",
@@ -36,8 +31,6 @@ fn provenance_name(p: &Provenance) -> &'static str {
     }
 }
 
-/// The word for a CRS kind. Spelled out rather than taken from `Debug`, so a rename upstream is a
-/// compile error here and not a quiet change to the JSON.
 fn crs_kind_name(kind: CrsKind) -> &'static str {
     match kind {
         CrsKind::Projected => "projected",
@@ -47,7 +40,6 @@ fn crs_kind_name(kind: CrsKind) -> &'static str {
     }
 }
 
-/// Why a stream was skipped, in words, for the same reason.
 fn skip_reason_name(reason: SkipReason) -> &'static str {
     match reason {
         SkipReason::UnknownCapability => "unknown-capability",
@@ -60,13 +52,47 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The text records of every text stream, in file order.
 fn text_records(streams: &[Stream]) -> Result<Vec<TextStream>, String> {
     streams
         .iter()
         .filter(|s| s.capability == TextStream::CAPABILITY)
         .map(|s| TextStream::decode(&s.payload).map_err(|e| format!("the text stream: {e}")))
         .collect()
+}
+
+fn text_fonts(streams: &[Stream]) -> Result<Vec<TextFontStream>, String> {
+    streams
+        .iter()
+        .filter(|s| s.capability == TextFontStream::CAPABILITY)
+        .map(|s| {
+            TextFontStream::decode(&s.payload).map_err(|e| format!("the text_font stream: {e}"))
+        })
+        .collect()
+}
+
+fn class_name(class: FontClass) -> &'static str {
+    match class {
+        FontClass::Unknown => "unknown",
+        FontClass::Sans => "sans",
+        FontClass::Serif => "serif",
+        FontClass::Monospace => "monospace",
+        FontClass::Script => "script",
+        FontClass::Symbol => "symbol",
+        FontClass::Stroke => "stroke",
+        _ => "other",
+    }
+}
+
+fn face_json(face: &FontFace) -> Value {
+    json!({
+        "class": class_name(face.class),
+        "bold": face.bold,
+        "italic": face.italic,
+        "narrow": face.narrow,
+        "weight": face.weight,
+        "width": face.width,
+        "name": face.name,
+    })
 }
 
 pub(crate) fn info(file: &Path, as_json: bool) {
@@ -99,12 +125,14 @@ pub(crate) fn info(file: &Path, as_json: bool) {
         .iter()
         .map(|t| t.records.len())
         .sum();
+    let fonts = text_fonts(&streams)
+        .unwrap_or_else(|e| operational_error(&format!("reading {}: {e}", file.display())));
+    let faces: Vec<&FontFace> = fonts.iter().flat_map(|f| &f.faces).collect();
+    let font_runs: usize = fonts.iter().map(|f| f.runs.len()).sum();
     let rasters = reader
         .raster_placements()
         .unwrap_or_else(|e| refused(file, "raster stream", &e))
         .len();
-    // Capabilities 27 and 28 (libviprs-cli#172): how many hatches are painted as the background, and
-    // the links, in file order. A stream that does not decode is a refusal naming it.
     let background_fills: usize = streams
         .iter()
         .filter(|s| s.capability == BackgroundFillStream::CAPABILITY)
@@ -136,6 +164,10 @@ pub(crate) fn info(file: &Path, as_json: bool) {
     let identity = reader
         .identity()
         .unwrap_or_else(|e| refused(file, "identity section", &e));
+    let weak_ids = reader
+        .weak_ids()
+        .unwrap_or_else(|e| refused(file, "weak ids", &e))
+        .len();
     let artifact_digest = descriptor.artifact_digest.map(|d| hex(&d));
     let format = format!(
         "{}.{}.{}",
@@ -224,6 +256,9 @@ pub(crate) fn info(file: &Path, as_json: bool) {
             "skipped": skipped,
             "layers": layers,
             "text_records": texts,
+            "text_faces": faces.len(),
+            "text_font_runs": font_runs,
+            "faces": faces.iter().map(|f| face_json(f)).collect::<Vec<Value>>(),
             "background_fills": background_fills,
             "links": links
                 .iter()
@@ -248,6 +283,7 @@ pub(crate) fn info(file: &Path, as_json: bool) {
                 "id_map": hex(&h.id_map),
                 "page_encoding": h.page_encoding,
                 "flags": h.flags,
+                "weak": weak_ids,
             })
         });
         document["artifact_digest"] = json!(artifact_digest);
@@ -315,6 +351,8 @@ pub(crate) fn info(file: &Path, as_json: bool) {
         println!("Layers: {}", layers.join(", "));
     }
     println!("Text records: {texts}");
+    println!("Text faces: {}", faces.len());
+    println!("Font runs: {font_runs}");
     println!("Background fills: {background_fills}");
     println!("Links: {}", links.len());
     for l in &links {
@@ -360,7 +398,7 @@ pub(crate) fn info(file: &Path, as_json: bool) {
     }
     match &identity {
         Some(h) => println!(
-            "Identity: lineage {}, revision {}, parent {}, next id {}, scheme {}",
+            "Identity: lineage {}, revision {}, parent {}, next id {}, scheme {}, weak {weak_ids}",
             hex(&h.lineage),
             h.ordinal,
             hex(&h.parent),
@@ -385,14 +423,6 @@ pub(crate) fn info(file: &Path, as_json: bool) {
     }
 }
 
-/// PVec's verdict on a file, the one its own `pvec validate` gives (`pvec-conformance`'s
-/// `commands::validate` at the revision the core pins): the container's structure and limits, every
-/// block checksum and the artifact digest decide whether the file conforms, and a file that fails
-/// one is exit 1. A raster whose tiles the reader refuses and a calibration it refuses, the CAL-11
-/// residual check included (only a validator recomputes it), are reported with their rule and leave
-/// the file conforming, because the geometry does not depend on either. On top of PVec's checks this
-/// decodes every component stream viprs reads and reports one that does not decode; PVec's
-/// validator does not read them, so that does not change the verdict either.
 pub(crate) fn validate(file: &Path, as_json: bool) {
     let bytes = read_file(file);
     let opened = ContainerReader::open(MemorySource::new(bytes.clone()), ReaderConfig::default())
@@ -433,7 +463,6 @@ pub(crate) fn validate(file: &Path, as_json: bool) {
         .into_iter()
         .map(|id| (id, reader.validate_raster(id).err()))
         .collect();
-    // Status, rule, message and the recomputed residual.
     let (cal_status, cal_rule, cal_message, residual) = match reader.calibration() {
         Ok(None) => ("absent", None, None, None),
         Ok(Some(c)) => match c.georeference.as_ref().map(check_residual).transpose() {
@@ -450,8 +479,6 @@ pub(crate) fn validate(file: &Path, as_json: bool) {
 
     let registry = Registry::v1();
     let name = |id| registry.get(id).map_or("unknown", |c| c.name);
-    // The streams viprs reads, decoded: capability (none when the stream table itself does not
-    // read), name and what the decoder said.
     let mut undecoded: Vec<(Option<u32>, &str, String)> = Vec::new();
     let (streams, skipped_streams) = match PvecReader::open(bytes).and_then(|r| r.streams()) {
         Ok((streams, skipped)) => {
@@ -464,6 +491,24 @@ pub(crate) fn validate(file: &Path, as_json: bool) {
                         LineStyleStream::decode(&s.payload).map(drop)
                     }
                     c if c == TextStream::CAPABILITY => TextStream::decode(&s.payload).map(drop),
+                    c if c == TextFontStream::CAPABILITY => {
+                        let text = streams
+                            .iter()
+                            .find(|t| t.capability == TextStream::CAPABILITY)
+                            .map_or_else(
+                                || {
+                                    Ok(TextStream {
+                                        records: Vec::new(),
+                                    })
+                                },
+                                |t| TextStream::decode(&t.payload),
+                            );
+                        match (TextFontStream::decode(&s.payload), text) {
+                            (Ok(fonts), Ok(text)) => fonts.validate(&text),
+                            (Err(e), _) => Err(e),
+                            (Ok(_), Err(_)) => Ok(()),
+                        }
+                    }
                     c if c == HatchStream::CAPABILITY => HatchStream::decode(&s.payload).map(drop),
                     c if c == ProvenanceStream::CAPABILITY => {
                         ProvenanceStream::decode(&s.payload).map(drop)
@@ -563,7 +608,7 @@ pub(crate) fn validate(file: &Path, as_json: bool) {
     }
 }
 
-pub(crate) fn text(file: &Path, as_json: bool) {
+pub(crate) fn text(file: &Path, as_json: bool, with_faces: bool) {
     let reader = open_pvec(file);
     let (streams, _) = reader.streams().unwrap_or_else(|e| {
         operational_error(&format!(
@@ -574,10 +619,28 @@ pub(crate) fn text(file: &Path, as_json: bool) {
     });
     let tables = text_records(&streams)
         .unwrap_or_else(|e| operational_error(&format!("reading {}: {e}", file.display())));
-    let records = tables.iter().flat_map(|t| &t.records);
+    let fonts = text_fonts(&streams)
+        .unwrap_or_else(|e| operational_error(&format!("reading {}: {e}", file.display())));
+    let mut faces: Vec<Option<&FontFace>> = Vec::new();
+    for (n, table) in tables.iter().enumerate() {
+        let mut of_table: Vec<Option<&FontFace>> = vec![None; table.records.len()];
+        if let Some(font) = fonts.get(n) {
+            for run in &font.runs {
+                let covered = of_table
+                    .iter_mut()
+                    .skip(run.first as usize)
+                    .take(run.count as usize);
+                for slot in covered {
+                    *slot = font.faces.get(run.face as usize);
+                }
+            }
+        }
+        faces.extend(of_table);
+    }
+    let records = tables.iter().flat_map(|t| &t.records).zip(faces);
     if as_json {
         let text: Vec<Value> = records
-            .map(|r| {
+            .map(|(r, face)| {
                 json!({
                     "entity": r.entity.index(),
                     "x": r.x,
@@ -585,22 +648,21 @@ pub(crate) fn text(file: &Path, as_json: bool) {
                     "height": r.height,
                     "rotation": r.rotation,
                     "text": r.text,
+                    "face": face.map_or(Value::Null, face_json),
                 })
             })
             .collect();
         println!("{}", json!({ "v": 1, "kind": "pvec", "text": text }));
         return;
     }
-    // One record a line, so a tab, a line break or a backslash inside the text is escaped the
-    // way a TSV reader expects.
-    for r in records {
+    for (r, face) in records {
         let escaped = r
             .text
             .replace('\\', "\\\\")
             .replace('\t', "\\t")
             .replace('\n', "\\n")
             .replace('\r', "\\r");
-        println!(
+        print!(
             "{}\t{}\t{}\t{}\t{}\t{escaped}",
             r.entity.index(),
             r.x,
@@ -608,26 +670,66 @@ pub(crate) fn text(file: &Path, as_json: bool) {
             r.height,
             r.rotation
         );
+        if with_faces {
+            match face {
+                Some(f) => {
+                    let flags: String = [(f.bold, 'b'), (f.italic, 'i'), (f.narrow, 'n')]
+                        .into_iter()
+                        .filter_map(|(on, letter)| on.then_some(letter))
+                        .collect();
+                    print!(
+                        "\t{}\t{}\t{}\t{}",
+                        class_name(f.class),
+                        if flags.is_empty() { "-" } else { &flags },
+                        f.weight,
+                        f.name
+                    );
+                }
+                None => print!("\t-\t-\t-\t-"),
+            }
+        }
+        println!();
     }
 }
 
-pub(crate) fn ids(file: &Path, as_json: bool) {
-    let ids = open_pvec(file).stable_ids().unwrap_or_else(|e| {
+pub(crate) fn ids(file: &Path, as_json: bool, weak_only: bool) {
+    let reader = open_pvec(file);
+    let ids = reader.stable_ids().unwrap_or_else(|e| {
         operational_error(&format!(
             "reading the stable ids of {}: {}",
             file.display(),
             chain(&e)
         ))
     });
-    if as_json {
-        let rows: Vec<Value> = ids
+    let weak: HashSet<u64> = if as_json || weak_only {
+        reader
+            .weak_ids()
+            .unwrap_or_else(|e| {
+                operational_error(&format!(
+                    "reading the weak ids of {}: {}",
+                    file.display(),
+                    chain(&e)
+                ))
+            })
             .iter()
-            .map(|(entity, id)| json!({ "entity": entity.index(), "id": id.get() }))
+            .map(|id| id.get())
+            .collect()
+    } else {
+        HashSet::new()
+    };
+    let rows = ids
+        .iter()
+        .filter(|(_, id)| !weak_only || weak.contains(&id.get()));
+    if as_json {
+        let rows: Vec<Value> = rows
+            .map(|(entity, id)| {
+                json!({ "entity": entity.index(), "id": id.get(), "weak": weak.contains(&id.get()) })
+            })
             .collect();
         println!("{}", json!({ "v": 1, "kind": "pvec", "ids": rows }));
         return;
     }
-    for (entity, id) in &ids {
+    for (entity, id) in rows {
         println!("{}\t{}", entity.index(), id.get());
     }
 }
@@ -694,7 +796,6 @@ pub(crate) fn resolve(args: &ResolveArgs) {
 
 pub(crate) fn calibrate(args: &CalibrateArgs) {
     let file = &args.file;
-    // The calibration the file has now, so a georeference survives a new scale.
     let current = open_pvec(file).calibration().unwrap_or_else(|e| {
         operational_error(&format!(
             "reading the calibration of {}: {}",
@@ -711,7 +812,6 @@ pub(crate) fn calibrate(args: &CalibrateArgs) {
         uncertainty: args.uncertainty,
         note: args.note.clone().unwrap_or_default(),
     };
-    // clap's group makes exactly one of these present, and each one's companion with it.
     let scale = match (
         args.scale,
         args.plan_scale,
@@ -745,11 +845,9 @@ pub(crate) fn calibrate(args: &CalibrateArgs) {
             provenance_name(&s.provenance)
         )
     });
-    // A calibration with no record cannot be stored (CAL-09), so the external id goes with the last one.
     let dropped_id =
         (scale.is_none() && georeference.is_none() && ext.is_none() && !external_id.is_empty())
             .then(|| external_id.clone());
-    // The typed points, datums and plan level of pvec#322 stay as they were, like the georeference.
     let calibration =
         (scale.is_some() || georeference.is_some() || ext.is_some()).then_some(Calibration {
             scale,

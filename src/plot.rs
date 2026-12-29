@@ -474,8 +474,6 @@ mod imp {
             );
         }
 
-        // The plot files first: a refusal writes nothing. Each walks the flag, the variable, the stored
-        // default and the built-in on its own (libviprs-cli#162).
         let (ctb_pick, pc3_pick) = walk(args.ctb.as_deref(), args.pc3.as_deref(), args.no_defaults);
         for pick in [&ctb_pick, &pc3_pick] {
             if let Source::Env(_, path) | Source::Stored(path) = &pick.source
@@ -499,9 +497,6 @@ mod imp {
             "note: plotter config: {}",
             describe(PlotDefaultFile::Pc3, &pc3_pick.source)
         );
-        // The built-in table is the core's own for a PDF or a PMTiles plot, which notes that it used it; a
-        // PVEC is handed it, so the same plot is monochrome whichever format it is written in. The built-in
-        // device only fills a layout that has no paper of its own, and model space has no layout.
         let table = table(&ctb_pick).or_else(|| (format == Format::Pvec).then(default_plot_style));
         let device = if args.model && matches!(pc3_pick.source, Source::BuiltIn) {
             None
@@ -513,8 +508,6 @@ mod imp {
             ..PlotSettings::default()
         };
 
-        // The images directory walks the same levels, and says where it came from.
-        // The four support directories are for a PDF plot and a PVEC; a PMTiles plot was refused them above.
         let dirs = format != Format::Pmtiles;
         let images_pick = if dirs {
             pick_dir(
@@ -525,7 +518,6 @@ mod imp {
         } else {
             None
         };
-        // The xrefs, underlays and fonts directories walk the same levels, and each says where it came from.
         let [xrefs_pick, underlays_pick, fonts_pick] = [
             (PlotDefaultFile::Xrefs, args.xrefs.as_deref(), "xrefs"),
             (
@@ -564,7 +556,6 @@ mod imp {
             }
             eprintln!("note: images from: {from}");
         }
-        // The drawing's layouts and layer states, before anything is created.
         let sheets = match paper_sheets::<AcadrustProvider>(CadSource::Path(&args.drawing)) {
             Ok(sheets) => sheets,
             Err(e) => fail_with(&e, e.code()),
@@ -602,7 +593,6 @@ mod imp {
                 apply_choices(base, &manifest, &choices)
             }
         };
-        // What a PDF or a PMTiles plot draws when no layout is named: every sheet, as a listing of them says.
         let wanted: Vec<String> = if args.layout.is_empty() {
             sheets
                 .iter()
@@ -630,8 +620,6 @@ mod imp {
             }
             operational_error(message)
         };
-        // Neither switch means the core's own default, which differs per output and may change, so the setter is
-        // only called with what was asked for.
         let hyperlinks = match (args.hyperlinks, args.no_hyperlinks) {
             (true, _) => Some(true),
             (_, true) => Some(false),
@@ -646,8 +634,6 @@ mod imp {
 
         match format {
             Format::Pdf if args.references => {
-                // The picked directory is read in place, so a path says where the file really is; with
-                // `--image` the staged copies are what the plot would see.
                 let staged = (!args.image.is_empty()).then(|| {
                     stage_images(images_pick.as_ref().map(|(_, d)| d.as_path()), &args.image)
                 });
@@ -718,8 +704,6 @@ mod imp {
                 }
             }
             Format::Pdf => {
-                // The image files go through the core's loader into a scratch directory of their own, which is
-                // handed to the plot even when it is empty, so an IMAGE that is not found is named in a note.
                 let staged =
                     stage_images(images_pick.as_ref().map(|(_, d)| d.as_path()), &args.image);
                 let mut plot = PdfPlot::new(source, &args.out)
@@ -766,8 +750,6 @@ mod imp {
                         }
                     }
                     Err(PvecConvertError::Cancelled) => std::process::exit(EXIT_INTERRUPTED),
-                    // A support file the core refuses (an xref or underlay too big, outside its directory, a
-                    // swapped file) is named by the `plot-file-*` code of the file, as for --ctb and --pc3.
                     Err(e) => {
                         let code = match &e {
                             PvecConvertError::PlotFile(inner) => inner.code(),
@@ -830,6 +812,7 @@ mod imp {
                 let layer_state = args.layer_state.is_some();
                 let mut set = PvecLayoutSet::new(source, &args.out)
                     .stem(stem)
+                    .keep_rows(false)
                     .sheets(move |c| {
                         let mut c = c
                             .plot_settings(settings.clone())
@@ -924,7 +907,6 @@ mod imp {
     ) -> Result<(), String> {
         use libviprs::pvec_convert::{PmTilesPlot, PmTilesPlotError};
         let index = args.out.join(format!("{stem}.sheets.json"));
-        // An index from an earlier run would say this one finished, so it goes before any archive.
         if let Err(e) = std::fs::remove_file(&index)
             && e.kind() != std::io::ErrorKind::NotFound
         {
@@ -988,8 +970,6 @@ mod imp {
         for note in &out.notes {
             eprintln!("note: {note}");
         }
-        // Written beside the archives under a name of its own and renamed into place, so an index that
-        // is there is a whole one.
         let partial = args.out.join(format!("{stem}.sheets.json.partial"));
         let body = serde_json::json!({
             "schema_version": 1,

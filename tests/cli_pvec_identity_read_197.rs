@@ -126,12 +126,13 @@ fn info_text_prints_identity_digest_and_format() {
         let h = r.identity().unwrap().unwrap();
         assert_eq!(h.ordinal, ordinal);
         let identity = format!(
-            "Identity: lineage {}, revision {}, parent {}, next id {}, scheme {}",
+            "Identity: lineage {}, revision {}, parent {}, next id {}, scheme {}, weak {}",
             hex(&h.lineage),
             h.ordinal,
             hex(&h.parent),
             h.next_id,
-            h.scheme
+            h.scheme,
+            r.weak_ids().unwrap().len()
         );
         assert!(text.lines().any(|l| l == identity), "{identity}\n{text}");
         let d = r.descriptor().unwrap();
@@ -161,6 +162,7 @@ fn info_json_has_identity_artifact_digest_and_format() {
     assert_eq!(id["id_map"], hex(&h.id_map), "{v}");
     assert_eq!(id["page_encoding"], h.page_encoding, "{v}");
     assert_eq!(id["flags"], h.flags, "{v}");
+    assert_eq!(id["weak"], r.weak_ids().unwrap().len(), "{v}");
     assert_eq!(
         v["artifact_digest"],
         hex(&d.artifact_digest.unwrap()),
