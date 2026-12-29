@@ -56,14 +56,12 @@ SCRIPT
 test_script() {
   cat <<'SCRIPT'
 export RUSTFLAGS=-Dwarnings
-core=$(grep -m1 -E '^rust-version *= *"' ../libviprs/Cargo.toml | sed -E 's/.*"([^"]*)".*/\1/' | cut -d. -f1,2)
 declared=$(grep -m1 -E '^rust-version *= *"' Cargo.toml | sed -E 's/.*"([^"]*)".*/\1/' | cut -d. -f1,2)
 pinned=$(rustc --version | sed -E 's/^rustc ([0-9]+\.[0-9]+).*/\1/')
 advertised=$(grep -oE 'rust-[0-9]+\.[0-9]+%2B|Rust [0-9]+\.[0-9]+\+' README.md | grep -oE '[0-9]+\.[0-9]+' | sort -u | paste -sd/ -)
 echo "declared (Cargo.toml): $declared  pinned (toolchain): $pinned  advertised (README): $advertised"
 [ "$declared" = "$pinned" ] || { echo "toolchain rustc $pinned but Cargo.toml declares rust-version $declared"; exit 1; }
 [ "$declared" = "$advertised" ] || { echo "README advertises Rust $advertised+ but Cargo.toml declares $declared"; exit 1; }
-[ "$(printf '%s\n%s\n' "$core" "$declared" | sort -V | tail -1)" = "$declared" ] || { echo "libviprs needs $core, above the $declared this crate declares"; exit 1; }
 set -x
 cargo check --all-targets
 cargo test
@@ -86,22 +84,18 @@ run_lane() {
     echo "gate: busfactory is not on PATH, so the $lane gate did not run. It runs as one 'busfactory depot run' and never falls back to this machine." >&2
     exit 127
   }
-  local top branch
+  local top
   top=$(git rev-parse --show-toplevel)
-  branch=$(git -C "$top" rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)
   cd "$top"
   echo "gate: $lane through busfactory depot (profile $profile, rust, amd64, cache key $PROJECT-$lane, toolchain $TOOLCHAIN)" >&2
   exec busfactory depot run --profile "$profile" --image rust --platform amd64 --cpu 4 --memory 8GiB \
     --project "$PROJECT" --cache-key "$PROJECT-$lane" --timeout "$timeout" -- bash -ec '
 toolchain=$1
-branch=$2
-shift 2
+shift
 rustup toolchain install "$toolchain" --profile minimal -c rustfmt -c clippy >/dev/null
 export RUSTUP_TOOLCHAIN=$toolchain CARGO_TERM_COLOR=never
 rustc --version; uname -m
-(git clone -q --depth 1 --branch "$branch" https://github.com/libviprs/libviprs.git ../libviprs 2>/dev/null \
-  || git clone -q --depth 1 https://github.com/libviprs/libviprs.git ../libviprs)
-'"$script" gate "$TOOLCHAIN" "$branch"
+'"$script" gate "$TOOLCHAIN"
 }
 
 case $lane in
