@@ -131,3 +131,16 @@ fn coverage_records_the_decisions_not_to_expose() {
         );
     }
 }
+
+#[test]
+fn coverage_does_not_call_the_pdf_face_counts_covered() {
+    let coverage = read("COVERAGE.md");
+    let row = coverage
+        .lines()
+        .find(|l| l.contains("PdfImageReport::text_faces"))
+        .expect("COVERAGE.md has a row for PdfImageReport::text_faces");
+    assert!(
+        !row.contains("covered"),
+        "pvec convert goes through PdfConversion, which writes no text stream, so nothing reads the PDF face counts: {row}"
+    );
+}
