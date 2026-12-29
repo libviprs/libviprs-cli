@@ -7,16 +7,12 @@ use pvec_facade::{Bounds2, Curve, EntityId, Manifest, PvecReader, PvecWriter};
 use pvec_geometry::{Point2, Polyline};
 use serde_json::{Value, json};
 
-fn run(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_viprs"))
-        .args(args)
-        .output()
-        .expect("viprs must spawn")
-}
-
 #[track_caller]
 fn ok(args: &[&str]) -> Output {
-    let out = run(args);
+    let out = Command::new(env!("CARGO_BIN_EXE_viprs"))
+        .args(args)
+        .output()
+        .expect("viprs must spawn");
     assert_eq!(code(&out), 0, "{args:?}:\n{}", stderr(&out));
     out
 }
@@ -195,46 +191,45 @@ fn a_paper_layout_run_prints_one_summary_for_each_sheet_it_wrote() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-fn twin_curves_pdf() -> Vec<u8> {
-    let content = "0 0 m 100 100 l S\n0 0 m 100 100 l S\n200 200 m 300 250 l S\n";
-    let objects = [
-        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R >>"
-            .to_owned(),
-        format!(
-            "<< /Length {} >>\nstream\n{content}\nendstream",
-            content.len()
-        ),
-    ];
-    let mut out = b"%PDF-1.7\n".to_vec();
-    let mut offsets = Vec::new();
-    for (n, body) in objects.iter().enumerate() {
-        offsets.push(out.len());
-        out.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", n + 1).as_bytes());
-    }
-    let xref = out.len();
-    out.extend_from_slice(
-        format!("xref\n0 {}\n0000000000 65535 f \n", offsets.len() + 1).as_bytes(),
-    );
-    for at in &offsets {
-        out.extend_from_slice(format!("{at:010} 00000 n \n").as_bytes());
-    }
-    out.extend_from_slice(
-        format!(
-            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
-            offsets.len() + 1
-        )
-        .as_bytes(),
-    );
-    out
-}
-
 #[test]
 fn a_pdf_page_with_twin_curves_prints_its_summary_and_counts_weak_ids() {
     let dir = scratch("pdf");
     let pdf = dir.join("page.pdf");
-    std::fs::write(&pdf, twin_curves_pdf()).unwrap();
+    let bytes = {
+        let content = "0 0 m 100 100 l S\n0 0 m 100 100 l S\n200 200 m 300 250 l S\n";
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R >>"
+                .to_owned(),
+            format!(
+                "<< /Length {} >>\nstream\n{content}\nendstream",
+                content.len()
+            ),
+        ];
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut offsets = Vec::new();
+        for (n, body) in objects.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", n + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", offsets.len() + 1).as_bytes(),
+        );
+        for at in &offsets {
+            out.extend_from_slice(format!("{at:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                offsets.len() + 1
+            )
+            .as_bytes(),
+        );
+        out
+    };
+    std::fs::write(&pdf, bytes).unwrap();
     let out_dir = dir.join("out");
     let out = ok(&["pvec", "convert", s(&pdf), s(&out_dir), "--identity"]);
     let artifact = out_dir.join("page.pvec");
