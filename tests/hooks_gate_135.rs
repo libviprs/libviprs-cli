@@ -270,8 +270,8 @@ fn pre_commit_is_one_depot_run_of_the_lint_lane() {
         "tests belong to pre-push: {script}"
     );
     assert!(
-        script.contains("libviprs/libviprs.git"),
-        "the core is cloned beside the tree, as CI does: {script}"
+        !script.contains("libviprs/libviprs.git"),
+        "no sibling core is cloned, the tests read the pinned one from cargo metadata: {script}"
     );
 }
 

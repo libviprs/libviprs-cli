@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License">
 </p>
 
-Command-line interface for [libviprs](../libviprs), a pure-Rust image pyramiding engine.
+Command-line interface for [libviprs](https://github.com/libviprs/libviprs), a pure-Rust image pyramiding engine.
 
 ## Documentation
 
@@ -676,7 +676,7 @@ tools/install-hooks.sh
 - **pre-commit** is the lint half: `cargo fmt -- --check` and clippy over every feature cell in `.github/workflows/ci.yml`.
 - **pre-push** is the test half: the MSRV claims, `cargo check`, `cargo test`, `cargo test --no-default-features` and `cargo test --features full` and `cargo test --features jbig2 --test cli_pvec_pdf_151`.
 
-`tools/gate.sh` does the work (`lint`, `test`, `compile`, or `clean` to drop the saved build caches). Each lane is one `busfactory depot run` started from the worktree, with its own cache key (`libviprs-cli-lint`, `libviprs-cli-test`, `libviprs-cli-compile`). The Rust 1.99.1 toolchain is installed inside the passenger, so the image's default rustc does not matter, and the passenger clones the core beside the tree, as CI does, because some tests read `../libviprs`. `tests/hooks_gate_135.rs` fails if the gate's cargo cells drift from CI's, or if a lane stops being exactly one depot run.
+`tools/gate.sh` does the work (`lint`, `test`, `compile`, or `clean` to drop the saved build caches). Each lane is one `busfactory depot run` started from the worktree, with its own cache key (`libviprs-cli-lint`, `libviprs-cli-test`, `libviprs-cli-compile`). The Rust 1.99.1 toolchain is installed inside the passenger, so the image's default rustc does not matter, and the passenger gets the tree alone: the tests that look at the core read the checkout cargo makes for the rev in `Cargo.toml`, so the gate, CI and a depot run all compare against the core the CLI is built with. `tests/hooks_gate_135.rs` fails if the gate's cargo cells drift from CI's, or if a lane stops being exactly one depot run.
 
 If `busfactory` is missing or the depot cannot run the job, the hook fails with the depot's exit code and says so; it never falls back to building locally. `LIBVIPRS_HOOKS_SKIP_MARS=1` skips the gate loudly for one command (the same switch the other libviprs repos use).
 
@@ -712,5 +712,5 @@ See the [libviprs-dep pdfium README](https://github.com/libviprs/libviprs-dep/tr
 
 | Crate | Description |
 |---|---|
-| [libviprs](../libviprs) | Core library |
-| [libviprs-tests](../libviprs-tests) | Integration tests and fixtures |
+| [libviprs](https://github.com/libviprs/libviprs) | Core library |
+| [libviprs-tests](https://github.com/libviprs/libviprs-tests) | Integration tests and fixtures |

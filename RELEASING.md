@@ -54,6 +54,6 @@ A manual run (Actions, "release", Run workflow) has `dry_run` on by default. It 
 ## Traps
 
 - **A failed publish can leave a tag behind.** The workflow refuses a tag that exists, so if the tag step worked and the release step did not, the tag has to be removed (by someone allowed to) before the run is retried. Everything before the tag step leaves nothing behind.
-- **The build job never sees `../libviprs`.** CI's lint and test jobs clone the core next to this repo, but the release build uses the `libviprs` from `Cargo.lock`, which is what a user building from source gets as well.
+- **Nothing here needs a checkout of the core.** CI's lint and test jobs, the gate and the release build all use the `libviprs` that `Cargo.toml` pins by rev and `Cargo.lock` records, which is what a user building from source gets as well.
 - **`--locked` fails if `Cargo.lock` is stale.** That is the point. Fix it in the cut PR, not in the workflow.
 - **No signing.** The binaries are not code signed or notarised. The README says what that means on macOS.
