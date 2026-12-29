@@ -85,6 +85,13 @@ enum PdfCommand {
     /// instead, which needs a binary built with the default `pdfium` feature
     /// and a libpdfium on the machine.
     Extract(PdfExtractArgs),
+
+    /// List a PDF's optional content groups, or write a copy with some shown or hidden.
+    ///
+    /// `viprs pdf layers plan.pdf` lists the groups (name, on, hidden in view, hidden in print), the radio groups
+    /// and the configuration names. `viprs pdf layers plan.pdf out.pdf --hide A-ANNO --show A-WALL --mode print`
+    /// writes the rewritten file, which a page conversion and a render then read.
+    Layers(crate::pdf_layers::LayersArgs),
 }
 
 /// The environment variable a password is read from when neither
@@ -246,6 +253,7 @@ pub fn run_pdf(args: PdfArgs) {
         PdfCommand::Info(a) => run_pdf_info(a),
         PdfCommand::Rotation(a) => run_pdf_rotation(a),
         PdfCommand::Extract(a) => run_pdf_extract(a),
+        PdfCommand::Layers(a) => crate::pdf_layers::run(a),
     }
 }
 

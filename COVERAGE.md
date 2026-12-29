@@ -168,7 +168,7 @@ The pin is its own commit (the first of CV2.1), gated on its own, so a regressio
 | `PvecLayoutSet` and `PvecConversion` with a plot style table, plot settings and layer state | `plot --format pvec [--model] [--layer-state]` | covered (CV2.6) |
 | `cad_manifest`, `CadChoices`, `apply_choices`, `check_layer_state`, `LayerStateNotFound` | `plot --layer-state NAME` (unknown name exits 1 listing the drawing's states) | covered (CV2.6); per-layer overrides and the manifest as JSON are missing, later |
 | `resolve_visibility` | none | missing, later |
-| `PdfConversion` layer choices (`pdf_manifest`, `apply_pdf_layers`, `PdfLayerChoices`) | none | missing, later (CV2.2 did the page and the image limits, not these) |
+| `pdf_manifest`, `apply_pdf_layers`, `PdfLayerChoices` (a PDF's optional content groups and their default configuration) | `pdf layers FILE [--json]`, `pdf layers FILE OUT --hide --show --mode` | covered (libviprs-cli#211); a page conversion and a render read the rewritten file |
 | `PvecConversion::{plot_settings, plot_style_table}` | `plot --format pvec --ctb --pc3` (not on `pvec convert`) | covered (CV2.6) |
 | `deadline`, `cancel` and `observer` on `PvecConversion`, `PvecLayoutSet`, `PdfPlot` and `PmTilesPlot`; the `code()` strings of the error types | `plot` wires all three (`--deadline SECONDS`, `--progress`, Ctrl-C) and prints the codes; `pvec convert` still has only SIGINT | covered for `plot` (CV2.6), partial for `pvec convert` |
 | Raster pyramids into `.pvec` | `pyramid --storage pvec`, `pmtiles to-pvec`, `pvec rasters` | covered |
