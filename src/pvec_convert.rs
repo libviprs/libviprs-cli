@@ -189,6 +189,17 @@ pub(crate) struct ConvertArgs {
     /// It replaces `--layer-hidden` and `--layer-visible`, which cannot be combined with it. A DWG only.
     #[arg(long, value_name = "FILE.json", conflicts_with_all = ["layer_hidden", "layer_visible"])]
     choices: Option<PathBuf>,
+    /// Also carry text (TEXT, MTEXT, ATTDEF, a MULTILEADER's text, a TOLERANCE's frame text) in the
+    /// text stream, and no hatch stream. Off by default, and it needs the line style stream, so it
+    /// cannot be combined with --geometry-only. With --fills it is the same as --annotations.
+    #[arg(long, conflicts_with = "geometry_only")]
+    texts: bool,
+
+    /// Also carry HATCH and SOLID in the hatch stream, and no text stream. Off by default, and it
+    /// needs the line style stream, so it cannot be combined with --geometry-only. With --texts it
+    /// is the same as --annotations.
+    #[arg(long, conflicts_with = "geometry_only")]
+    fills: bool,
 
     /// Write each entity's hyperlink (the `PE_URL` extended data of AutoCAD's attach-URL) as an `entity_link`
     /// record (capability 28), keeping only `http`, `https` and `mailto` addresses and noting each refusal
@@ -316,6 +327,8 @@ impl ConvertArgs {
             (self.annotations, "--annotations"),
             (self.manifest, "--manifest"),
             (self.choices.is_some(), "--choices"),
+            (self.texts, "--texts"),
+            (self.fills, "--fills"),
             (self.hyperlinks, "--hyperlinks"),
             (self.no_hyperlinks, "--no-hyperlinks"),
             (self.xrefs.is_some(), "--xrefs"),
@@ -788,7 +801,8 @@ mod imp {
             } else {
                 StreamSelection::ALL
             })
-            .annotations(args.annotations);
+            .texts(args.annotations || args.texts)
+            .fills(args.annotations || args.fills);
         let c = match (args.hyperlinks, args.no_hyperlinks) {
             (true, _) => c.hyperlinks(true),
             (_, true) => c.hyperlinks(false),
