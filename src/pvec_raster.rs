@@ -61,9 +61,9 @@ enum PvecCommand {
     /// everything in it; exits 1 naming what failed.
     Validate(crate::pvec_read::ReadArgs),
     #[command(
-        about = "The stable id of every entity, one `ENTITY<TAB>ID` line each. A file with no identity section prints nothing"
+        about = "The stable id of every entity, one `ENTITY<TAB>ID` line each, or with `--weak` only the weak ones. A file with no identity section prints nothing"
     )]
-    Ids(crate::pvec_read::ReadArgs),
+    Ids(crate::pvec_read::IdsArgs),
     #[command(
         about = "What became of a stable id seen at an older revision of a lineage: exact, changed, successor, gone or unknown"
     )]
@@ -542,7 +542,7 @@ pub fn run(args: PvecArgs) {
         #[cfg(feature = "pvec-raster")]
         PvecCommand::Text(a) => crate::pvec_read::imp::text(&a.read.file, a.read.json, a.faces),
         #[cfg(feature = "pvec-raster")]
-        PvecCommand::Ids(a) => crate::pvec_read::imp::ids(&a.file, a.json),
+        PvecCommand::Ids(a) => crate::pvec_read::imp::ids(&a.read.file, a.read.json, a.weak),
         #[cfg(feature = "pvec-raster")]
         PvecCommand::Resolve(a) => crate::pvec_read::imp::resolve(&a),
         #[cfg(feature = "pvec-raster")]

@@ -1,30 +1,15 @@
-//! `viprs pvec convert PAGE.pdf OUT_DIR` (libviprs-cli#151): one page of a PDF into `<stem>.pvec` and
-//! `<stem>.pvec.report.json`, through the core's `PdfConversion`. The page is `--page` (1 by default)
-//! and the image limits are the flags of `knobs::PdfArgs`.
-//!
-//! The core publishes the artifact and its report in one step, so a run that cannot be called a
-//! success after the fact (a page whose images need the JBIG2 decoder this build left out) would
-//! leave both behind. They are written under a staging name beside the destination and moved into
-//! place only when the run is good; the staging files go again when it is not.
-//!
-//! Exit codes are the command's: 0 when the page was written, 1 when it could not be (the page is
-//! not in the document, it has no path, a limit was passed, the PDF could not be read, or a JBIG2
-//! stream needs a feature this build lacks), 130 for Ctrl-C.
-
 use libviprs::cad::CadSource;
 use libviprs::pvec::pdf_image::PdfImageOptions;
 use libviprs::pvec::pdf_vector::PdfVectorLimits;
 use libviprs::pvec_convert::{PdfConversion, PdfConvertError};
 
 use super::ConvertArgs;
-use super::imp::{drop_staged, explain, identity_input, publish_staged};
+use super::imp::{drop_staged, explain, identity_input, identity_line, publish_staged};
 use crate::operational_error;
 use crate::pipeline::{EXIT_INTERRUPTED, install_sigint};
 
 pub(super) fn run(args: &ConvertArgs) {
     let page = args.pdf.page.unwrap_or(1);
-    // The limits that stop the page being read, and the options that decide what is baked. A page over
-    // the image count or the image bytes is refused on the way in, so both are set from the one flag.
     let mut limits = PdfVectorLimits::default();
     let mut images = PdfImageOptions::default();
     if let Some(n) = args.pdf.max_images {
@@ -46,7 +31,6 @@ pub(super) fn run(args: &ConvertArgs) {
     }
 
     let identity = identity_input(args);
-    // A directory this run made goes again when the run writes nothing into it.
     let created = !args.out_dir.exists();
     if let Err(e) = std::fs::create_dir_all(&args.out_dir) {
         operational_error(&format!("cannot create {}: {e}", args.out_dir.display()));
@@ -118,6 +102,9 @@ pub(super) fn run(args: &ConvertArgs) {
     );
     if out.id_map.is_some() {
         eprintln!("page {page}  id map   {name}.idmap");
+    }
+    if let Some(identity) = &out.report.identity {
+        eprintln!("page {page}  {}", identity_line(identity));
     }
     if !refused.is_empty() {
         let list: Vec<String> = refused.iter().map(|(k, n)| format!("{k} x{n}")).collect();

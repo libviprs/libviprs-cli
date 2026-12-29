@@ -686,6 +686,16 @@ mod imp {
                 );
             }
         }
+        if let Some(identity) = &out.report.identity {
+            eprintln!("{lead}{}", identity_line(identity));
+        }
+    }
+
+    pub(super) fn identity_line(i: &libviprs::pvec::report::IdentitySummary) -> String {
+        format!(
+            "identity: revision {}, carried {}, changed {}, retired {}, allocated {}, weak {}",
+            i.ordinal, i.carried, i.changed, i.retired, i.allocated, i.weak
+        )
     }
 
     fn configure<'a>(

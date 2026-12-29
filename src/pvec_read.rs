@@ -49,6 +49,18 @@ pub(crate) struct TextArgs {
 
 #[derive(Args)]
 #[cfg_attr(not(feature = "pvec-raster"), allow(dead_code))]
+pub(crate) struct IdsArgs {
+    #[command(flatten)]
+    pub(crate) read: ReadArgs,
+
+    /// List only the weak entities, the ones whose key could not be made stable (twins in a PDF page, a
+    /// drawing entity matched by class and layer). `--json` rows always have a `weak` boolean.
+    #[arg(long)]
+    pub(crate) weak: bool,
+}
+
+#[derive(Args)]
+#[cfg_attr(not(feature = "pvec-raster"), allow(dead_code))]
 pub(crate) struct ResolveArgs {
     #[arg(help = "The `.pvec` to ask")]
     pub(crate) file: PathBuf,

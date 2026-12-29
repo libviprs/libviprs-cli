@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 
 use pvec_capabilities::Registry;
@@ -163,6 +164,10 @@ pub(crate) fn info(file: &Path, as_json: bool) {
     let identity = reader
         .identity()
         .unwrap_or_else(|e| refused(file, "identity section", &e));
+    let weak_ids = reader
+        .weak_ids()
+        .unwrap_or_else(|e| refused(file, "weak ids", &e))
+        .len();
     let artifact_digest = descriptor.artifact_digest.map(|d| hex(&d));
     let format = format!(
         "{}.{}.{}",
@@ -278,6 +283,7 @@ pub(crate) fn info(file: &Path, as_json: bool) {
                 "id_map": hex(&h.id_map),
                 "page_encoding": h.page_encoding,
                 "flags": h.flags,
+                "weak": weak_ids,
             })
         });
         document["artifact_digest"] = json!(artifact_digest);
@@ -392,7 +398,7 @@ pub(crate) fn info(file: &Path, as_json: bool) {
     }
     match &identity {
         Some(h) => println!(
-            "Identity: lineage {}, revision {}, parent {}, next id {}, scheme {}",
+            "Identity: lineage {}, revision {}, parent {}, next id {}, scheme {}, weak {weak_ids}",
             hex(&h.lineage),
             h.ordinal,
             hex(&h.parent),
@@ -686,23 +692,44 @@ pub(crate) fn text(file: &Path, as_json: bool, with_faces: bool) {
     }
 }
 
-pub(crate) fn ids(file: &Path, as_json: bool) {
-    let ids = open_pvec(file).stable_ids().unwrap_or_else(|e| {
+pub(crate) fn ids(file: &Path, as_json: bool, weak_only: bool) {
+    let reader = open_pvec(file);
+    let ids = reader.stable_ids().unwrap_or_else(|e| {
         operational_error(&format!(
             "reading the stable ids of {}: {}",
             file.display(),
             chain(&e)
         ))
     });
-    if as_json {
-        let rows: Vec<Value> = ids
+    let weak: HashSet<u64> = if as_json || weak_only {
+        reader
+            .weak_ids()
+            .unwrap_or_else(|e| {
+                operational_error(&format!(
+                    "reading the weak ids of {}: {}",
+                    file.display(),
+                    chain(&e)
+                ))
+            })
             .iter()
-            .map(|(entity, id)| json!({ "entity": entity.index(), "id": id.get() }))
+            .map(|id| id.get())
+            .collect()
+    } else {
+        HashSet::new()
+    };
+    let rows = ids
+        .iter()
+        .filter(|(_, id)| !weak_only || weak.contains(&id.get()));
+    if as_json {
+        let rows: Vec<Value> = rows
+            .map(|(entity, id)| {
+                json!({ "entity": entity.index(), "id": id.get(), "weak": weak.contains(&id.get()) })
+            })
             .collect();
         println!("{}", json!({ "v": 1, "kind": "pvec", "ids": rows }));
         return;
     }
-    for (entity, id) in &ids {
+    for (entity, id) in rows {
         println!("{}\t{}", entity.index(), id.get());
     }
 }
