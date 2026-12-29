@@ -1,7 +1,3 @@
-//! libviprs-cli#211, the PDF half: `viprs pdf layers` lists a PDF's optional content groups and writes a copy with
-//! some of them shown or hidden, the real binary. Every cell reads what a conversion of the page makes of the file
-//! afterwards. The PDFs are built here and are tiny.
-
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -92,36 +88,6 @@ fn layered_pdf() -> Vec<u8> {
         },
     });
     doc.trailer.set("Root", catalog);
-    let mut out = Vec::new();
-    doc.save_to(&mut out).unwrap();
-    out
-}
-
-fn encrypted_pdf() -> Vec<u8> {
-    use lopdf::{EncryptionState, EncryptionVersion, Permissions};
-    let (mut doc, pages, groups) = page_document();
-    let catalog = doc.add_object(dictionary! {
-        "Type" => "Catalog", "Pages" => pages,
-        "OCProperties" => dictionary! {
-            "OCGs" => vec![Object::from(groups[0])],
-            "D" => dictionary! { "BaseState" => "ON" },
-        },
-    });
-    doc.trailer.set("Root", catalog);
-    let id = Object::String(
-        b"0123456789abcdef".to_vec(),
-        lopdf::StringFormat::Hexadecimal,
-    );
-    doc.trailer.set("ID", Object::Array(vec![id.clone(), id]));
-    let state = EncryptionState::try_from(EncryptionVersion::V2 {
-        document: &doc,
-        owner_password: "owner",
-        user_password: "",
-        key_length: 128,
-        permissions: Permissions::all(),
-    })
-    .expect("an RC4 encryption state");
-    doc.encrypt(&state).expect("encrypts");
     let mut out = Vec::new();
     doc.save_to(&mut out).unwrap();
     out
@@ -241,7 +207,36 @@ fn both_flags_repeat_and_show_wins_over_the_mode() {
 #[test]
 fn an_encrypted_file_is_refused_with_exit_1_and_writes_nothing() {
     let dir = scratch("encrypted");
-    let pdf = write_pdf(&dir, "locked.pdf", &encrypted_pdf());
+    let bytes = {
+        use lopdf::{EncryptionState, EncryptionVersion, Permissions};
+        let (mut doc, pages, groups) = page_document();
+        let catalog = doc.add_object(dictionary! {
+            "Type" => "Catalog", "Pages" => pages,
+            "OCProperties" => dictionary! {
+                "OCGs" => vec![Object::from(groups[0])],
+                "D" => dictionary! { "BaseState" => "ON" },
+            },
+        });
+        doc.trailer.set("Root", catalog);
+        let id = Object::String(
+            b"0123456789abcdef".to_vec(),
+            lopdf::StringFormat::Hexadecimal,
+        );
+        doc.trailer.set("ID", Object::Array(vec![id.clone(), id]));
+        let state = EncryptionState::try_from(EncryptionVersion::V2 {
+            document: &doc,
+            owner_password: "owner",
+            user_password: "",
+            key_length: 128,
+            permissions: Permissions::all(),
+        })
+        .expect("an RC4 encryption state");
+        doc.encrypt(&state).expect("encrypts");
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    };
+    let pdf = write_pdf(&dir, "locked.pdf", &bytes);
     let out_pdf = dir.join("out.pdf");
     let out = run(&["pdf", "layers", s(&pdf), s(&out_pdf), "--hide", "A-WALL"]);
     assert_eq!(code(&out), 1, "{}", stderr(&out));

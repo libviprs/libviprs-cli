@@ -1,26 +1,19 @@
-//! libviprs-cli#211, the drawing half: `viprs plot --manifest` and `viprs pvec convert --manifest` list a drawing's
-//! layers, layouts, viewports and layer states without converting, and `--choices FILE.json` applies a
-//! `CadChoices` document, per layer and per viewport. Every cell reads what a conversion wrote (the entity count
-//! of the artifact), not an exit code. The drawing is written here with acadrust and is tiny.
-
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-fn viprs() -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_viprs"));
-    cmd.env_remove("LIBVIPRS_PLOT_CTB")
+fn run(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_viprs"))
+        .env_remove("LIBVIPRS_PLOT_CTB")
         .env_remove("LIBVIPRS_PLOT_PC3")
         .env(
             "LIBVIPRS_CONFIG_DIR",
             std::env::temp_dir().join(format!("viprs-cad-211-no-config-{}", std::process::id())),
-        );
-    cmd
-}
-
-fn run(args: &[&str]) -> Output {
-    viprs().args(args).output().expect("viprs must spawn")
+        )
+        .args(args)
+        .output()
+        .expect("viprs must spawn")
 }
 
 fn code(out: &Output) -> i32 {

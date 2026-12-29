@@ -8,7 +8,6 @@ pub(crate) enum LayerMode {
     Print,
 }
 
-/// `viprs pdf layers`: list a PDF's optional content groups, or write a copy with some of them shown or hidden.
 #[derive(Args)]
 pub(crate) struct LayersArgs {
     /// The PDF to read.
