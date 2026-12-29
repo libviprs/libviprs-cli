@@ -129,7 +129,9 @@ pub(crate) struct ConvertArgs {
     /// The drawing (a DWG).
     drawing: PathBuf,
 
-    /// The directory the files go into. It is created when it does not exist.
+    /// The directory the files go into. It is created when it does not exist. Not given with `--manifest`, which
+    /// writes nothing.
+    #[arg(required_unless_present = "manifest", default_value = "", value_parser = crate::cad_layers::any_path)]
     out_dir: PathBuf,
 
     /// Convert only this paper layout (repeatable). The name is matched with
@@ -169,6 +171,24 @@ pub(crate) struct ConvertArgs {
     /// style stream, so it cannot be combined with --geometry-only.
     #[arg(long, conflicts_with = "geometry_only")]
     annotations: bool,
+
+    /// List the drawing without converting it, and write nothing: its layers (flags and the entity counts in model
+    /// space, paper space and text), its paper layouts with their viewports (`LAYOUT/ID` is the key a choices
+    /// file overrides a viewport by) and its saved layer states. Takes no OUT_DIR. A DWG only.
+    #[arg(long, conflicts_with = "choices")]
+    manifest: bool,
+
+    /// With `--manifest`, print one JSON document (`{"v": 1, "kind": "cad-manifest", ...}`, in the core's camelCase
+    /// names) instead of lines.
+    #[arg(long, requires = "manifest")]
+    json: bool,
+
+    /// Apply a `CadChoices` document (JSON, at most 1 MiB, `schema` 1 and a `mode` that matches `--model`) to the
+    /// conversion: layer overrides, per-viewport overrides (`LAYOUT/ID`, from `--manifest`), the text switches and a
+    /// saved layer state. A layer, viewport or layer state the drawing does not have exits 1 and nothing is written.
+    /// It replaces `--layer-hidden` and `--layer-visible`, which cannot be combined with it. A DWG only.
+    #[arg(long, value_name = "FILE.json", conflicts_with_all = ["layer_hidden", "layer_visible"])]
+    choices: Option<PathBuf>,
 
     /// Write each entity's hyperlink (the `PE_URL` extended data of AutoCAD's attach-URL) as an `entity_link`
     /// record (capability 28), keeping only `http`, `https` and `mailto` addresses and noting each refusal
@@ -294,6 +314,8 @@ impl ConvertArgs {
             (self.geometry_only, "--geometry-only"),
             (self.regions, "--regions"),
             (self.annotations, "--annotations"),
+            (self.manifest, "--manifest"),
+            (self.choices.is_some(), "--choices"),
             (self.hyperlinks, "--hyperlinks"),
             (self.no_hyperlinks, "--no-hyperlinks"),
             (self.xrefs.is_some(), "--xrefs"),
@@ -405,6 +427,16 @@ pub(crate) fn run(args: ConvertArgs) {
                 crate::operational_error(
                     "`--thumbnail` is not in this build; rebuild with `--features pvec-raster-thumbnail`",
                 );
+            }
+            if args.manifest {
+                if !args.out_dir.as_os_str().is_empty() {
+                    usage_error(
+                        "--manifest writes nothing, so it takes no OUT_DIR",
+                        "drop OUT_DIR",
+                    );
+                }
+                crate::cad_layers::print_manifest(&args.drawing, args.json);
+                return;
             }
             imp::run(&args);
         }
@@ -575,7 +607,7 @@ mod imp {
 
     pub(super) fn view_profile(args: &ConvertArgs, sheet: bool) -> Option<ViewProfile> {
         let v = &args.view;
-        if v.given().is_empty() {
+        if v.given().is_empty() && args.choices.is_none() {
             return None;
         }
         let rule = |word: &str| {
@@ -635,7 +667,7 @@ mod imp {
                 .iter()
                 .map(|n| (n.clone(), LayerOverride::Visible)),
         );
-        Some(p)
+        Some(crate::cad_layers::apply(p))
     }
 
     pub(crate) fn say(out: &PvecConversionOutput, label: &str) {
@@ -946,6 +978,9 @@ mod imp {
     }
 
     pub(super) fn run(args: &ConvertArgs) {
+        if let Some(file) = &args.choices {
+            crate::cad_layers::load(&args.drawing, file, args.model);
+        }
         let unit = args.unit.as_deref().map(|u| match u {
             "mm" => SourceUnit::Millimeters,
             "cm" => SourceUnit::Centimeters,

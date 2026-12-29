@@ -89,9 +89,18 @@ fn drawing(dir: &Path) -> PathBuf {
         if let ObjectType::Layout(l) = object
             && l.name == "SHEET_A"
         {
+            l.paper_size = "ISO_A3_(420.00_x_297.00_MM)".into();
             l.paper_width = 420.0;
             l.paper_height = 297.0;
-            l.paper_size = "420x297".into();
+            l.plot_paper_units = 1;
+            l.plot_type = 5;
+            l.plot_scale_numerator = 1.0;
+            l.plot_scale_denominator = 1.0;
+            l.plot_rotation = 0;
+            l.plot_margin_left = 0.0;
+            l.plot_margin_bottom = 0.0;
+            l.plot_origin_x = 0.0;
+            l.plot_origin_y = 0.0;
         }
     }
     let path = dir.join("plan.dxf");
@@ -113,7 +122,7 @@ fn artifact_entities(dir: &Path, name: &str) -> u64 {
 fn sheet_entities(dir: &Path) -> u64 {
     let name = listing(dir)
         .into_iter()
-        .find(|n| n.ends_with(".pvec") && n.contains("sheet_a"))
+        .find(|n| n.ends_with(".pvec") && n.contains("SHEET_A"))
         .unwrap_or_else(|| panic!("no sheet in {:?}", listing(dir)));
     artifact_entities(dir, &name)
 }
