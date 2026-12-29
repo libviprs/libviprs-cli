@@ -9,9 +9,6 @@ pub(crate) fn any_path(text: &str) -> Result<PathBuf, Infallible> {
 }
 
 #[cfg(feature = "pvec-convert")]
-const MAX_CHOICES_BYTES: u64 = 1 << 20;
-
-#[cfg(feature = "pvec-convert")]
 static LOADED: std::sync::OnceLock<(
     libviprs::pvec_convert::CadManifest,
     libviprs::pvec_convert::CadChoices,
@@ -118,6 +115,8 @@ pub(crate) fn load(drawing: &Path, file: &Path, model: bool) {
     use libviprs::cad::CadSource;
     use libviprs::pvec::dwg_acadrust::AcadrustProvider;
     use libviprs::pvec_convert::{CadChoices, CadMode, cad_manifest, check_layer_state};
+
+    const MAX_CHOICES_BYTES: u64 = 1 << 20;
 
     let size = std::fs::metadata(file)
         .unwrap_or_else(|e| {
