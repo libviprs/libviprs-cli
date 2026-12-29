@@ -1106,6 +1106,7 @@ mod imp {
 
         let mut set = PvecLayoutSet::new(CadSource::Path(&args.drawing), &args.out_dir)
             .stem(stem)
+            .keep_rows(false)
             .sheets(move |c| {
                 configure(
                     c.cancel(cancel.clone()),

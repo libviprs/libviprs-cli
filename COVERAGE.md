@@ -194,6 +194,7 @@ The pin is its own commit (the first of CV2.1), gated on its own, so a regressio
 | `TextStream` records | `pvec text` | covered (CV1.3) |
 | `TextFontStream` (capability 32: faces and runs), `PdfImageReport::text_faces` and `text_font_runs`, the faces of a DWG's text styles | `pvec info` (`Text faces`, `Font runs`, `faces`), `pvec text --faces` and the `face` of `--json`, `pvec validate`, and the `text faces: N, font runs: M` line of `pvec convert` and `plot --format pvec` | covered (libviprs-cli#208) |
 | `IdentitySummary` of the conversion report (libviprs#1953), `PvecReader::weak_ids` (pvec#542) | `pvec convert --identity` and `plot` print `identity: revision N, carried A, ...`; `pvec ids --weak`, the `weak` of `pvec ids --json` and `pvec info` (`Identity: ..., weak N`, `identity.weak`) | covered (libviprs-cli#209) |
+| `PvecLayoutSet::keep_rows(false)` (libviprs#1704, #1973) | called by `pvec convert` and `plot --format pvec`, no flag | covered (libviprs-cli#210) |
 | `recalibrate_file` | `pvec calibrate` | covered (CV1.4) |
 | Raster placements and tiles | `pvec rasters` | covered |
 | `PickIndex` (point, rect, nearest) | `pvec pick` | covered (CV2.5) |
