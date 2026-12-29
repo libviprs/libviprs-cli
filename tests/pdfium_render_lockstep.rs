@@ -30,7 +30,7 @@ fn string_value(line: &str, key: &str) -> Option<String> {
     Some(inner[..end].to_string())
 }
 
-fn metadata() -> &'static serde_json::Value {
+fn package(name: &str, from_git: bool) -> &'static serde_json::Value {
     static METADATA: OnceLock<serde_json::Value> = OnceLock::new();
     METADATA.get_or_init(|| {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
@@ -54,11 +54,7 @@ fn metadata() -> &'static serde_json::Value {
             String::from_utf8_lossy(&out.stderr)
         );
         serde_json::from_slice(&out.stdout).expect("cargo metadata prints JSON")
-    })
-}
-
-fn package(name: &str, from_git: bool) -> &'static serde_json::Value {
-    metadata()["packages"]
+    })["packages"]
         .as_array()
         .expect("cargo metadata lists packages")
         .iter()
