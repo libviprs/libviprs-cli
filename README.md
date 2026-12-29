@@ -657,7 +657,7 @@ The CLI supports two modes for PDF input:
 
 ### Git Hooks
 
-The hooks live in `tools/hooks` and run this repo's CI jobs on MARS (`devshell@192.168.0.100`), in a throw-away `rust` container, never on the machine that commits: no cargo, clippy or docker runs locally. Install them once per clone (worktrees share it):
+The hooks live in `tools/hooks` and run this repo's CI jobs through `busfactory depot`, in the depot's `rust` image on amd64, never on the machine that commits: no cargo, clippy or container runs locally, and nothing goes over ssh. Install them once per clone (worktrees share it):
 
 ```bash
 tools/install-hooks.sh
@@ -666,9 +666,9 @@ tools/install-hooks.sh
 - **pre-commit** is the lint half: `cargo fmt -- --check` and clippy over every feature cell in `.github/workflows/ci.yml`.
 - **pre-push** is the test half: the MSRV claims, `cargo check`, `cargo test`, `cargo test --no-default-features` and `cargo test --features full` and `cargo test --features jbig2 --test cli_pvec_pdf_151`.
 
-`tools/gate.sh` does the work (`lint`, `test`, or `clean` to drop the cargo and target volumes on MARS). It streams the tree over ssh, keeps `CARGO_TARGET_DIR=/tmp/target` in a docker volume, and leaves no scratch directory behind. `tests/hooks_gate_135.rs` fails if the gate's cargo cells drift from CI's.
+`tools/gate.sh` does the work (`lint`, `test`, `compile`, or `clean` to drop the saved build caches). Each lane is one `busfactory depot run` started from the worktree, with its own cache key (`libviprs-cli-lint`, `libviprs-cli-test`, `libviprs-cli-compile`). The Rust 1.99.1 toolchain is installed inside the passenger, so the image's default rustc does not matter, and the passenger clones the core beside the tree, as CI does, because some tests read `../libviprs`. `tests/hooks_gate_135.rs` fails if the gate's cargo cells drift from CI's, or if a lane stops being exactly one depot run.
 
-If MARS cannot be reached the hook fails and says so; it never falls back to building locally. `VIPRS_GATE_HOST=user@host` points it at another docker host, `LIBVIPRS_HOOKS_SKIP_MARS=1` skips the gate loudly for one command (the same switch the other libviprs repos use), and `VIPRS_GATE_IMAGE`, `VIPRS_GATE_CPUS` and `VIPRS_GATE_MEMORY` tune the container. The container clones the core beside the tree, as CI does, because some tests read `../libviprs`.
+If `busfactory` is missing or the depot cannot run the job, the hook fails with the depot's exit code and says so; it never falls back to building locally. `LIBVIPRS_HOOKS_SKIP_MARS=1` skips the gate loudly for one command (the same switch the other libviprs repos use).
 
 **Test-first commits.** A commit with deliberately red tests commits normally (the lint half still has to pass, so the tests must compile). Give the tip commit a `Red-tests: <issue>` trailer and pre-push builds every test and lints instead of running them, and says so. Only the tip counts: once the fix is on top, the full test gate is back. `--no-verify` is for emergencies only.
 
