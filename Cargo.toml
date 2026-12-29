@@ -60,32 +60,32 @@ full = [
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 ctrlc = "3"
-libviprs = { git = "https://github.com/libviprs/libviprs", rev = "33bf4341ef92caf836e66c8b87a926d74c404825", default-features = false }
-pvec-facade = { package = "pvec-facade", version = "=0.2.0", features = ["unstable-stream"], optional = true }
-pvec-capabilities = { version = "=0.2.0", optional = true }
-pvec-container = { version = "=0.2.0", optional = true }
-pvec-components = { version = "=0.2.0", optional = true }
-pvec-interchange = { git = "https://github.com/libviprs/pvec", rev = "6a292ee1cddc4680f542907bb56b9f9294aeb754", optional = true }
+libviprs = { git = "https://github.com/libviprs/libviprs", rev = "2019401ad5398a6548bc280fdd3ae4fc71a86d6c", default-features = false }
+pvec-facade = { package = "pvec-facade", version = "=0.2.1", features = ["unstable-stream"], optional = true }
+pvec-capabilities = { version = "=0.2.1", optional = true }
+pvec-container = { version = "=0.2.1", optional = true }
+pvec-components = { version = "=0.2.1", optional = true }
+pvec-interchange = { git = "https://github.com/libviprs/pvec", rev = "59928238ce593c4fe40be352b5cac6d9bf279a87", optional = true }
 serde_json = { version = "1", features = ["preserve_order"] }
 tracing = { version = "0.1", optional = true }
 tracing-subscriber = { version = "0.3", optional = true, features = ["env-filter", "fmt"] }
 
 [dev-dependencies]
-acadrust = { git = "https://github.com/libviprs/acadrust", rev = "4b2fea6a5819fe18eb6d498e2aa0fa0b7d2d3927" }
+acadrust = "=0.7.0"
 flate2 = "1"
 lopdf = "0.36"
 sha2 = "0.10"
 rusqlite = { version = "0.32", features = ["bundled"] }
 roxmltree = "0.21"
-pvec-geometry = { version = "=0.2.0" }
-pvec-conformance = { git = "https://github.com/libviprs/pvec", rev = "6a292ee1cddc4680f542907bb56b9f9294aeb754" }
-pvec-testkit = { git = "https://github.com/libviprs/pvec", rev = "6a292ee1cddc4680f542907bb56b9f9294aeb754" }
+pvec-geometry = { version = "=0.2.1" }
+pvec-conformance = { git = "https://github.com/libviprs/pvec", rev = "59928238ce593c4fe40be352b5cac6d9bf279a87" }
+pvec-testkit = { git = "https://github.com/libviprs/pvec", rev = "59928238ce593c4fe40be352b5cac6d9bf279a87" }
 
 [patch."https://github.com/libviprs/pvec"]
-pvec-numeric = { version = "=0.2.0" }
-pvec-geometry = { version = "=0.2.0" }
-pvec-entity = { version = "=0.2.0" }
-pvec-capabilities = { version = "=0.2.0" }
-pvec-facade = { version = "=0.2.0" }
-pvec-container = { version = "=0.2.0" }
-pvec-components = { version = "=0.2.0" }
+pvec-numeric = { version = "=0.2.1" }
+pvec-geometry = { version = "=0.2.1" }
+pvec-entity = { version = "=0.2.1" }
+pvec-capabilities = { version = "=0.2.1" }
+pvec-facade = { version = "=0.2.1" }
+pvec-container = { version = "=0.2.1" }
+pvec-components = { version = "=0.2.1" }
