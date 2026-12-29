@@ -28,10 +28,42 @@ fn the_coverage_pins_table_names_the_current_pins() {
             .to_string()
     };
     let core = row("| libviprs |");
-    assert!(core.contains("| `33bf4341`"), "libviprs row: {core}");
+    assert!(core.contains("| `2019401a`"), "libviprs row: {core}");
     let pvec = row("| pvec (");
-    assert!(pvec.contains("=0.2.0"), "pvec row: {pvec}");
-    assert!(pvec.contains("6a292ee1"), "pvec row: {pvec}");
+    assert!(pvec.contains("=0.2.1"), "pvec row: {pvec}");
+    assert!(pvec.contains("59928238"), "pvec row: {pvec}");
+}
+
+#[test]
+fn the_docs_say_the_core_moved_to_the_0_9_0_line_and_acadrust_to_the_registry() {
+    let changelog = read("CHANGELOG.md");
+    let start = changelog.find("## [Unreleased]").unwrap();
+    let end = changelog.find("## [0.7.0]").unwrap();
+    let section = &changelog[start..end];
+    for needle in [
+        "libviprs-cli#213",
+        "2019401a",
+        "=0.2.1",
+        "acadrust =0.7.0",
+        "59928238",
+    ] {
+        assert!(
+            section.contains(needle),
+            "[Unreleased] does not mention {needle}"
+        );
+    }
+    let coverage = read("COVERAGE.md");
+    assert!(
+        !coverage.contains("| `PvecConversion::{images, xref}` (DWG images, external references) | none | missing, later |"),
+        "COVERAGE.md still lists images and xref as missing"
+    );
+    for name in ["README.md", ".github/workflows/release.yml"] {
+        let text = read(name);
+        assert!(
+            !text.contains("libviprs/acadrust") && !text.contains("public git fork"),
+            "{name} still names the acadrust fork"
+        );
+    }
 }
 
 #[test]
