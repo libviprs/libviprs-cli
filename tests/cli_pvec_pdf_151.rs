@@ -382,7 +382,7 @@ fn zero_is_a_usage_error_for_the_limits_and_the_page() {
 #[cfg(feature = "pvec-convert")]
 #[test]
 fn dwg_flags_are_usage_errors_on_a_pdf() {
-    let cases: [&[&str]; 24] = [
+    let cases: [&[&str]; 26] = [
         &["--layout", "A-101"],
         &["--model"],
         &["--unit", "m"],
@@ -391,6 +391,8 @@ fn dwg_flags_are_usage_errors_on_a_pdf() {
         &["--annotations"],
         &["--manifest"],
         &["--choices", "choices.json"],
+        &["--texts"],
+        &["--fills"],
         &["--thumbnail", "64"],
         &["--profile", "strict"],
         &["--capability-policy", "downgrade"],
