@@ -18,6 +18,32 @@ fn the_readme_points_at_the_pdfium_build_the_core_uses() {
 }
 
 #[test]
+fn the_pin_entry_promises_only_what_a_viprs_conversion_shows() {
+    let changelog = read("CHANGELOG.md");
+    let start = changelog.find("## [Unreleased]").unwrap();
+    let end = changelog.find("## [0.7.0]").unwrap();
+    let entry = changelog[start..end]
+        .lines()
+        .find(|l| l.contains("libviprs-cli#213"))
+        .expect("[Unreleased] has the pin entry");
+    let seen = entry
+        .split("A user sees the bump")
+        .nth(1)
+        .and_then(|rest| rest.split(". ").next())
+        .unwrap_or_else(|| panic!("the pin entry does not say what a user sees: {entry}"));
+    for change in ["dots", "white fills", "text_font"] {
+        assert!(
+            !seen.contains(change),
+            "the pin entry says a user sees {change:?}, which only the core's pdf_page_to_pvec writes and no viprs command calls: {seen}"
+        );
+    }
+    assert!(
+        entry.contains("pdf_page_to_pvec"),
+        "the pin entry does not say where the PDF converter changes went: {entry}"
+    );
+}
+
+#[test]
 fn the_coverage_pins_table_names_the_current_pins() {
     let coverage = read("COVERAGE.md");
     let row = |name: &str| {
