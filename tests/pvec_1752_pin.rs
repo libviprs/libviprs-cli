@@ -18,15 +18,15 @@ fn the_pinned_registry_lists_background_fill_and_entity_link() {
 }
 
 #[test]
-fn the_pinned_format_version_is_1_6_0() {
-    assert_eq!(FORMAT_VERSION, Version::new(1, 6, 0));
+fn the_pinned_format_version_is_1_7_0() {
+    assert_eq!(FORMAT_VERSION, Version::new(1, 7, 0));
 }
 
 #[test]
-fn the_pvec_crates_the_registry_publishes_are_registry_0_2_0_here() {
+fn the_pvec_crates_the_registry_publishes_are_registry_0_2_1_here() {
     let manifest =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).unwrap();
-    for stale in ["e1a768ba", "544afaf8"] {
+    for stale in ["e1a768ba", "544afaf8", "6a292ee1"] {
         assert!(
             !manifest.contains(stale),
             "a pvec dependency still names the git revision {stale}"
@@ -44,8 +44,8 @@ fn the_pvec_crates_the_registry_publishes_are_registry_0_2_0_here() {
             .find(|l| l.starts_with(&format!("{name} = ")))
             .unwrap_or_else(|| panic!("{name} is not a dependency"));
         assert!(
-            line.contains("version = \"=0.2.0\"") && !line.contains("git"),
-            "{name} is not the registry 0.2.0: {line}"
+            line.contains("version = \"=0.2.1\"") && !line.contains("git"),
+            "{name} is not the registry 0.2.1: {line}"
         );
     }
 }
