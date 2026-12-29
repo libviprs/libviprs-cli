@@ -17,7 +17,8 @@ use pvec_facade::{Bounds2, Curve, EntityId, Manifest, PvecWriter};
 use pvec_geometry::{Point2, Polyline};
 use serde_json::{Value, json};
 
-fn run(args: &[&str]) -> Output {
+#[track_caller]
+fn ok(args: &[&str]) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_viprs"));
     cmd.args(args);
     for var in [
@@ -31,12 +32,7 @@ fn run(args: &[&str]) -> Output {
     ] {
         cmd.env_remove(var);
     }
-    cmd.output().expect("viprs must spawn")
-}
-
-#[track_caller]
-fn ok(args: &[&str]) -> Output {
-    let out = run(args);
+    let out = cmd.output().expect("viprs must spawn");
     assert_eq!(code(&out), 0, "{args:?}:\n{}", stderr(&out));
     out
 }
@@ -82,18 +78,6 @@ fn sans_bold() -> FontFace {
         weight: 700,
         width: 0,
         name: "Arial".into(),
-    }
-}
-
-fn serif_italic_narrow() -> FontFace {
-    FontFace {
-        class: FontClass::Serif,
-        bold: false,
-        italic: true,
-        narrow: true,
-        weight: 400,
-        width: 80,
-        name: "Times New Roman".into(),
     }
 }
 
@@ -163,7 +147,18 @@ fn drawing(dir: &Path, name: &str, fonts: Option<Vec<u8>>) -> PathBuf {
 
 fn two_faces_two_runs() -> Vec<u8> {
     TextFontStream {
-        faces: vec![sans_bold(), serif_italic_narrow()],
+        faces: vec![
+            sans_bold(),
+            FontFace {
+                class: FontClass::Serif,
+                bold: false,
+                italic: true,
+                narrow: true,
+                weight: 400,
+                width: 80,
+                name: "Times New Roman".into(),
+            },
+        ],
         runs: vec![
             FontRun {
                 first: 0,
@@ -299,55 +294,46 @@ fn validate_decodes_stream_32_and_checks_it_against_the_text_stream() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-const SHEET: &str = "Sheet A";
-
-fn styled_dwg(dir: &Path) -> PathBuf {
-    let mut doc = CadDocument::new();
-    let layout = doc.add_layout(SHEET).expect("layout");
-    let Some(ObjectType::Layout(l)) = doc.objects.get_mut(&layout) else {
-        panic!("the layout object");
-    };
-    l.paper_size = "ISO_A3_(420.00_x_297.00_MM)".into();
-    l.paper_width = 420.0;
-    l.paper_height = 297.0;
-    l.plot_paper_units = 1;
-    l.plot_type = 5;
-    l.plot_scale_numerator = 1.0;
-    l.plot_scale_denominator = 1.0;
-    for (name, file) in [("S1", "romans.shx"), ("S2", "arial.ttf")] {
-        let mut style = TextStyle::new(name);
-        style.font_file = file.into();
-        doc.text_styles.add(style).expect("style");
-    }
-    let line = || EntityType::Line(Line::from_coords(10.0, 10.0, 0.0, 60.0, 10.0, 0.0));
-    doc.add_entity(line()).expect("line");
-    doc.add_entity_to_layout(line(), SHEET).expect("line");
-    for (n, style) in ["S1", "S2"].into_iter().enumerate() {
-        let mut t = Text::with_value("LL", Vector3::new(20.0 + 30.0 * n as f64, 20.0, 0.0))
-            .with_height(10.0);
-        t.style = style.into();
-        doc.add_entity(EntityType::Text(t.clone())).expect("text");
-        doc.add_entity_to_layout(EntityType::Text(t), SHEET)
-            .expect("text");
-    }
-    let path = dir.join("plan.dwg");
-    std::fs::write(&path, DwgWriter::write_to_vec(&doc).expect("write")).unwrap();
-    path
-}
-
-fn faces_line_of(err: &str, lead: &str) -> String {
-    err.lines()
-        .find(|l| l.contains(lead) && l.contains("text faces:"))
-        .unwrap_or_else(|| panic!("no {lead:?} text faces line in:\n{err}"))
-        .to_owned()
-}
-
 #[test]
 fn convert_and_plot_say_how_many_faces_a_drawing_wrote_and_it_is_what_info_reads() {
+    const SHEET: &str = "Sheet A";
     for plot in [false, true] {
         for model in [true, false] {
             let dir = scratch(&format!("dwg-{plot}-{model}"));
-            let dwg = styled_dwg(&dir);
+            let dwg = {
+                let mut doc = CadDocument::new();
+                let layout = doc.add_layout(SHEET).expect("layout");
+                let Some(ObjectType::Layout(l)) = doc.objects.get_mut(&layout) else {
+                    panic!("the layout object");
+                };
+                l.paper_size = "ISO_A3_(420.00_x_297.00_MM)".into();
+                l.paper_width = 420.0;
+                l.paper_height = 297.0;
+                l.plot_paper_units = 1;
+                l.plot_type = 5;
+                l.plot_scale_numerator = 1.0;
+                l.plot_scale_denominator = 1.0;
+                for (name, file) in [("S1", "romans.shx"), ("S2", "arial.ttf")] {
+                    let mut style = TextStyle::new(name);
+                    style.font_file = file.into();
+                    doc.text_styles.add(style).expect("style");
+                }
+                let line = || EntityType::Line(Line::from_coords(10.0, 10.0, 0.0, 60.0, 10.0, 0.0));
+                doc.add_entity(line()).expect("line");
+                doc.add_entity_to_layout(line(), SHEET).expect("line");
+                for (n, style) in ["S1", "S2"].into_iter().enumerate() {
+                    let mut t =
+                        Text::with_value("LL", Vector3::new(20.0 + 30.0 * n as f64, 20.0, 0.0))
+                            .with_height(10.0);
+                    t.style = style.into();
+                    doc.add_entity(EntityType::Text(t.clone())).expect("text");
+                    doc.add_entity_to_layout(EntityType::Text(t), SHEET)
+                        .expect("text");
+                }
+                let path = dir.join("plan.dwg");
+                std::fs::write(&path, DwgWriter::write_to_vec(&doc).expect("write")).unwrap();
+                path
+            };
             let out_dir = dir.join("out");
             let mut args = if plot {
                 vec![
@@ -384,7 +370,12 @@ fn convert_and_plot_say_how_many_faces_a_drawing_wrote_and_it_is_what_info_reads
                 faces >= 2,
                 "plot={plot} model={model}: two styles, two fonts: {v}"
             );
-            let line = faces_line_of(&stderr(&out), if model { "model  " } else { "Sheet A  " });
+            let err = stderr(&out);
+            let lead = if model { "model  " } else { "Sheet A  " };
+            let line = err
+                .lines()
+                .find(|l| l.contains(lead) && l.contains("text faces:"))
+                .unwrap_or_else(|| panic!("no {lead:?} text faces line in:\n{err}"));
             assert!(
                 line.trim_end()
                     .ends_with(&format!("text faces: {faces}, font runs: {runs}")),
