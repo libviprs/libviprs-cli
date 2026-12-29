@@ -46,9 +46,11 @@ mod features;
 /// and the missing-feature refusal (libviprs-cli#64).
 mod input;
 
+mod cad_layers;
 mod paths;
 /// `viprs pdf`, `viprs geo` and the planner query flags (#68).
 mod pdf_geo_plan;
+mod pdf_layers;
 mod plot;
 /// `viprs plot-defaults` and the precedence walk of `viprs plot` (libviprs-cli#162).
 mod plot_defaults;

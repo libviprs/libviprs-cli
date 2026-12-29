@@ -82,7 +82,8 @@ pub(crate) struct PlotArgs {
 
     /// Where the plot goes: the PDF file for `--format pdf`, a directory (created when it does not exist)
     /// for `pmtiles` and `pvec`. It is never the drawing, the CTB or the PC3, and nothing is written
-    /// outside it.
+    /// outside it. Not given with `--manifest`, which writes nothing.
+    #[arg(required_unless_present = "manifest", default_value = "", value_parser = crate::cad_layers::any_path)]
     out: PathBuf,
 
     /// What to write. Without it the format is a PDF when OUT ends in `.pdf`, and anything else has to say.
@@ -168,9 +169,23 @@ pub(crate) struct PlotArgs {
     #[arg(long)]
     references: bool,
 
-    /// With `--references`, print one JSON document (`"v": 1`) instead of lines.
-    #[arg(long, requires = "references")]
+    /// With `--references` or `--manifest`, print one JSON document (`"v": 1`) instead of lines.
+    #[arg(long)]
     json: bool,
+
+    /// List the drawing without plotting it, and write nothing: its layers (flags and the entity counts in model
+    /// space, paper space and text), its paper layouts with their viewports (`LAYOUT/ID` is the key a choices
+    /// file overrides a viewport by) and its saved layer states. Takes no OUT. With `--json` it is one document,
+    /// `{"v": 1, "kind": "cad-manifest", ...}`, in the core's camelCase names.
+    #[arg(long, conflicts_with_all = ["references", "choices"])]
+    manifest: bool,
+
+    /// Apply a `CadChoices` document (JSON, at most 1 MiB, `schema` 1 and a `mode` that matches `--model`) before
+    /// plotting: layer overrides, per-viewport overrides (`LAYOUT/ID`, from `--manifest`), the text switches and a
+    /// saved layer state. A layer, viewport or layer state the drawing does not have exits 1 and nothing is written.
+    /// It replaces `--layer-state`, which cannot be combined with it.
+    #[arg(long, value_name = "FILE.json", conflicts_with = "layer_state")]
+    choices: Option<PathBuf>,
 
     /// Skip LIBVIPRS_PLOT_CTB, LIBVIPRS_PLOT_PC3, LIBVIPRS_PLOT_IMAGES, LIBVIPRS_PLOT_XREFS,
     /// LIBVIPRS_PLOT_UNDERLAYS, LIBVIPRS_PLOT_FONTS and the stored default, so a run depends on its flags alone. `--ctb`,
@@ -228,6 +243,19 @@ fn plain_name(stem: &str) -> bool {
 }
 
 pub(crate) fn run(args: PlotArgs) {
+    if args.json && !args.references && !args.manifest {
+        usage_error(
+            "--json only applies with --references or --manifest",
+            "drop it, or add one of them",
+        );
+    }
+    if args.manifest {
+        if !args.out.as_os_str().is_empty() {
+            usage_error("--manifest writes nothing, so it takes no OUT", "drop OUT");
+        }
+        crate::cad_layers::print_manifest(&args.drawing, args.json);
+        return;
+    }
     let format = args.format.unwrap_or_else(|| {
         if args
             .out
@@ -574,9 +602,13 @@ mod imp {
         } else {
             ViewProfile::print_profile("")
         };
-        let profile = match &args.layer_state {
-            None => base,
-            Some(name) => {
+        let profile = match (&args.layer_state, &args.choices) {
+            (_, Some(file)) => {
+                crate::cad_layers::load(&args.drawing, file, args.model);
+                crate::cad_layers::apply(base)
+            }
+            (None, None) => base,
+            (Some(name), None) => {
                 let manifest = match cad_manifest::<AcadrustProvider>(source) {
                     Ok(m) => m,
                     Err(e) => fail_with(&e, e.code()),
@@ -809,7 +841,7 @@ mod imp {
                 }
             }
             Format::Pvec => {
-                let layer_state = args.layer_state.is_some();
+                let layer_state = args.layer_state.is_some() || args.choices.is_some();
                 let mut set = PvecLayoutSet::new(source, &args.out)
                     .stem(stem)
                     .keep_rows(false)
