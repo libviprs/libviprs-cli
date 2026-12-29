@@ -1,39 +1,11 @@
-//! Guards that this crate and the core `libviprs` crate resolve the *same*
-//! `pdfium-render`, and that no `[patch]` entry here has gone inert.
-//!
-//! The fork existed because `ThreadSafePdfiumBindings` segfaulted under
-//! concurrent access to a shared `Pdfium`, so "the CLI and the core link the
-//! same copy" is a soundness property rather than tidiness. Issue #45 is what
-//! happens without a check: the core moved off the fork, the `[patch]` table
-//! here kept naming it, and cargo reported that on every single build as
-//! `warning: patch ... was not used in the crate graph` — where it scrolled
-//! past unread for weeks.
-//!
-//! These read `Cargo.lock` rather than that warning, because the lockfile is a
-//! checkable artefact and the warning is not. Two properties of it matter, and
-//! the second one is the reason this file exists rather than a grep for the
-//! word "patch" in `Cargo.toml`:
-//!
-//! * Cargo records an ignored patch **in the lockfile**, as a `[[patch.unused]]`
-//!   table. That survives re-resolution, so it is visible to a test even though
-//!   cargo rewrites `Cargo.lock` before the test binary runs.
-//! * A `[patch]` entry naming a crate that *is* in the graph still leaves one
-//!   `[[package]]` stanza, so counting stanzas cannot tell an applied patch from
-//!   an ignored one. `[[patch.unused]]` can, and is what cargo itself uses.
-//!
-//! `libviprs` is a crates.io dependency, so the lockfile has to show
-//! `pdfium-render` from the registry as well. The version it must match is read
-//! from `../libviprs/Cargo.toml`, which CI clones to that location before every
-//! job (so a local checkout should be at the same release as the lockfile).
-
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::OnceLock;
 
-/// One `[[package]]` stanza from `Cargo.lock`.
 #[derive(Debug)]
 struct LockedPackage {
     version: String,
-    /// `None` for a path dependency or workspace member, which `Cargo.lock`
-    /// writes with no `source` key at all.
     source: Option<String>,
 }
 
@@ -50,11 +22,6 @@ fn lock_text() -> String {
     read(&manifest_dir().join("Cargo.lock"))
 }
 
-fn core_manifest_text() -> String {
-    read(&manifest_dir().join("../libviprs/Cargo.toml"))
-}
-
-/// The value of a `key = "value"` line, if this is one.
 fn string_value(line: &str, key: &str) -> Option<String> {
     let rest = line.strip_prefix(key)?.trim_start();
     let rest = rest.strip_prefix('=')?.trim();
@@ -63,16 +30,50 @@ fn string_value(line: &str, key: &str) -> Option<String> {
     Some(inner[..end].to_string())
 }
 
-/// Split `Cargo.lock` into `(header, body)` pairs, one per array-of-tables
-/// stanza.
-///
-/// `Cargo.lock` is generated, so its shape is stable in a way a hand-written
-/// TOML file is not: one `[[table]]` header per stanza, bare top-level
-/// `key = "value"` lines, and no nesting. Scanning it needs no TOML
-/// dependency, and adding one would put a third-party crate into the very
-/// dependency graph this file exists to police.
-fn stanzas() -> Vec<(String, String)> {
-    let lock = lock_text();
+fn metadata() -> &'static serde_json::Value {
+    static METADATA: OnceLock<serde_json::Value> = OnceLock::new();
+    METADATA.get_or_init(|| {
+        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+        let version = Command::new(&cargo)
+            .arg("-vV")
+            .output()
+            .expect("cargo -vV runs");
+        let host = String::from_utf8_lossy(&version.stdout)
+            .lines()
+            .find_map(|line| line.strip_prefix("host: ").map(str::to_string))
+            .expect("cargo -vV names its host");
+        let out = Command::new(&cargo)
+            .current_dir(manifest_dir())
+            .args(["metadata", "--format-version", "1", "--locked"])
+            .args(["--filter-platform", &host])
+            .output()
+            .expect("cargo metadata runs");
+        assert!(
+            out.status.success(),
+            "cargo metadata failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice(&out.stdout).expect("cargo metadata prints JSON")
+    })
+}
+
+fn package(name: &str, from_git: bool) -> &'static serde_json::Value {
+    metadata()["packages"]
+        .as_array()
+        .expect("cargo metadata lists packages")
+        .iter()
+        .find(|p| {
+            p["name"] == name
+                && p["source"].as_str().is_some_and(|s| s.starts_with("git+")) == from_git
+        })
+        .unwrap_or_else(|| panic!("cargo metadata must list {name}"))
+}
+
+fn pinned_core() -> &'static serde_json::Value {
+    package("libviprs", true)
+}
+
+fn stanzas(lock: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
 
     for index in lock.match_indices("\n[[").map(|(at, _)| at) {
@@ -81,11 +82,7 @@ fn stanzas() -> Vec<(String, String)> {
             continue;
         };
         let header = after[..close].to_string();
-        let body_start = index + 3 + close + 2;
-        let body = &lock[body_start..];
-        // A stanza runs to the next top-level table header. Dependency arrays
-        // open with `[` at end of line, never at the start of one, so `\n[`
-        // cannot match inside a stanza body.
+        let body = &lock[index + 3 + close + 2..];
         let body = match body.find("\n[") {
             Some(at) => &body[..at],
             None => body,
@@ -96,11 +93,10 @@ fn stanzas() -> Vec<(String, String)> {
     out
 }
 
-/// Every `[[package]]` stanza naming `wanted`.
-fn locked_packages(wanted: &str) -> Vec<LockedPackage> {
+fn locked_packages(lock: &str, wanted: &str) -> Vec<LockedPackage> {
     let mut found = Vec::new();
 
-    for (header, body) in stanzas() {
+    for (header, body) in stanzas(lock) {
         if header != "package" {
             continue;
         }
@@ -131,11 +127,10 @@ fn locked_packages(wanted: &str) -> Vec<LockedPackage> {
     found
 }
 
-/// Every patch cargo recorded as ignored, as `(name, source)`.
-fn unused_patches() -> Vec<(String, String)> {
+fn unused_patches(lock: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
 
-    for (header, body) in stanzas() {
+    for (header, body) in stanzas(lock) {
         if header != "patch.unused" {
             continue;
         }
@@ -159,32 +154,74 @@ fn unused_patches() -> Vec<(String, String)> {
     out
 }
 
-/// The version requirement the core crate declares for `dep`.
 fn core_requirement(dep: &str) -> String {
-    let manifest = core_manifest_text();
-    let needle = format!("\n{dep} = {{");
-    let at = manifest.find(&needle).unwrap_or_else(|| {
-        panic!("the core manifest must declare `{dep}` as a table; the shape of that line changed")
+    let requirements: BTreeSet<String> = pinned_core()["dependencies"]
+        .as_array()
+        .expect("the core lists its dependencies")
+        .iter()
+        .filter(|d| d["name"] == dep)
+        .map(|d| {
+            d["req"]
+                .as_str()
+                .expect("a dependency has a requirement")
+                .trim_start_matches(['^', '='])
+                .to_string()
+        })
+        .collect();
+
+    assert_eq!(
+        requirements.len(),
+        1,
+        "the pinned core must declare `{dep}` with one version requirement, found {requirements:?}"
+    );
+    requirements.into_iter().next().unwrap()
+}
+
+fn pdfium_render_problems(lock: &str, required: &str) -> Vec<String> {
+    let locked = locked_packages(lock, "pdfium-render");
+    if locked.len() != 1 {
+        return vec![format!(
+            "Cargo.lock must record exactly one pdfium-render, found {}: {locked:#?}",
+            locked.len()
+        )];
+    }
+
+    let pkg = &locked[0];
+    let mut problems = Vec::new();
+
+    match pkg.source.as_deref() {
+        Some(source) if source.starts_with("registry+") => {}
+        other => problems.push(format!(
+            "pdfium-render must resolve from the registry, not a fork; got {other:?}. \
+             The core crate retired the libviprs/pdfium-render fork when upstream \
+             released 0.9.4 with the thread-safe bindings reinstated."
+        )),
+    }
+
+    if pkg.version != required {
+        problems.push(format!(
+            "the pinned core declares pdfium-render {required} but this crate's lockfile \
+             resolves {}. The fork existed because ThreadSafePdfiumBindings segfaulted under \
+             concurrent access to a shared Pdfium, so the two crates linking the same copy \
+             is a soundness property.",
+            pkg.version
+        ));
+    }
+
+    problems
+}
+
+fn major_minor(version: &str) -> (u64, u64) {
+    let mut parts = version.split('.').map(|p| {
+        p.parse::<u64>()
+            .unwrap_or_else(|_| panic!("{version} must be a Rust version"))
     });
-
-    // The declaration spans several lines (a `features` array), so search
-    // forward from its start rather than within one line.
-    let tail = &manifest[at + 1..];
-    let end = tail
-        .find('}')
-        .unwrap_or_else(|| panic!("the core's `{dep}` table must be closed"));
-    let decl = &tail[..end];
-
-    let version_at = decl
-        .find("version")
-        .unwrap_or_else(|| panic!("the core's `{dep}` table must pin a `version`"));
-    string_value(decl[version_at..].trim(), "version")
-        .unwrap_or_else(|| panic!("the core's `{dep}` version must be a quoted string"))
+    (parts.next().unwrap_or(0), parts.next().unwrap_or(0))
 }
 
 #[test]
 fn cargo_recorded_no_ignored_patch() {
-    let unused = unused_patches();
+    let unused = unused_patches(&lock_text());
 
     assert!(
         unused.is_empty(),
@@ -204,43 +241,68 @@ fn cargo_recorded_no_ignored_patch() {
 }
 
 #[test]
-fn pdfium_render_resolves_from_the_registry_at_the_core_version() {
-    let locked = locked_packages("pdfium-render");
+fn the_core_read_here_is_the_rev_the_manifest_pins() {
+    let manifest = read(&manifest_dir().join("Cargo.toml"));
+    let rev = manifest
+        .lines()
+        .find(|l| l.starts_with("libviprs = {"))
+        .and_then(|l| l.split("rev = \"").nth(1))
+        .and_then(|r| r.split('"').next())
+        .expect("Cargo.toml pins the libviprs dependency by rev");
 
-    // The positive control. This crate builds `pdfium` by default, so an empty
-    // result means resolution moved somewhere this guard can no longer see, and
-    // the two assertions below would otherwise pass over an empty list. A
-    // vacuous pass here is the specific way a guard in this org has gone wrong
-    // before, so it is checked rather than assumed.
-    assert_eq!(
-        locked.len(),
-        1,
-        "Cargo.lock must record exactly one pdfium-render, found {}: {locked:#?}",
-        locked.len(),
+    let source = pinned_core()["source"]
+        .as_str()
+        .expect("the core has a source");
+    assert!(
+        source.ends_with(&format!("#{rev}")),
+        "cargo resolves the core to {source}, not to the rev {rev} the manifest pins"
+    );
+    assert!(
+        Path::new(
+            pinned_core()["manifest_path"]
+                .as_str()
+                .expect("the core has a manifest path")
+        )
+        .is_file(),
+        "the checkout of the pinned core must be on disk"
+    );
+}
+
+#[test]
+fn pdfium_render_resolves_from_the_registry_at_the_core_version() {
+    let problems = pdfium_render_problems(&lock_text(), &core_requirement("pdfium-render"));
+
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn a_lockfile_with_another_pdfium_render_than_the_core_is_caught() {
+    let required = core_requirement("pdfium-render");
+    let lock = lock_text();
+    let locked = format!("name = \"pdfium-render\"\nversion = \"{required}\"");
+    assert!(
+        lock.contains(&locked),
+        "the lockfile must carry pdfium-render {required} for this check to mean anything"
     );
 
-    let pkg = &locked[0];
-    let source = pkg
-        .source
-        .as_deref()
-        .expect("pdfium-render is not a workspace member, so it must carry a source");
+    let moved = lock.replacen(&locked, "name = \"pdfium-render\"\nversion = \"0.0.1\"", 1);
+    let problems = pdfium_render_problems(&moved, &required);
+
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("0.0.1"), "{problems:?}");
+}
+
+#[test]
+fn the_pinned_core_needs_no_newer_rust_than_this_crate_declares() {
+    let core = pinned_core()["rust_version"]
+        .as_str()
+        .expect("the pinned core declares a rust-version");
+    let own = package("libviprs-cli", false)["rust_version"]
+        .as_str()
+        .expect("this crate declares a rust-version");
 
     assert!(
-        source.starts_with("registry+"),
-        "pdfium-render must resolve from the registry, not a fork; got {source}\n\
-         The core crate retired the libviprs/pdfium-render fork when upstream \
-         released 0.9.4 with the thread-safe bindings reinstated. A git source \
-         here means this crate has gone back to resolving something the core \
-         does not build against."
-    );
-
-    let required = core_requirement("pdfium-render");
-    assert_eq!(
-        pkg.version, required,
-        "the core declares pdfium-render {required} but this crate's lockfile \
-         resolves {}. The fork existed because ThreadSafePdfiumBindings \
-         segfaulted under concurrent access to a shared Pdfium, so the two \
-         crates linking the same copy is a soundness property.",
-        pkg.version,
+        major_minor(core) <= major_minor(own),
+        "libviprs needs Rust {core}, above the {own} this crate declares"
     );
 }
