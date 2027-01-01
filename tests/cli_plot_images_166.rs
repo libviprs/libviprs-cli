@@ -743,6 +743,23 @@ fn a_pvec_plot_takes_image_name_equals_file_and_places_the_raster() {
 }
 
 #[test]
+fn a_refused_image_on_a_pvec_plot_leaves_no_output_directory() {
+    let (dir, _, _) = setup("pvec-image-refused");
+    let junk = dir.join("junk.png");
+    fs::write(&junk, b"not an image").unwrap();
+    let named = format!("logo.png={}", s(&junk));
+    let (out, files) = plot_pvec(&dir, &["--image", &named]);
+    assert_eq!(code(&out), 1, "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("plot-file-unrecognised"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(files.is_empty());
+    assert!(!dir.join("sheets").exists(), "the plot created its output");
+}
+
+#[test]
 fn plot_defaults_set_images_needs_a_directory_that_exists() {
     let (dir, _, cfg) = setup("set-bad");
     let env = [("LIBVIPRS_CONFIG_DIR", s(&cfg))];
