@@ -651,6 +651,8 @@ mod imp {
             );
         }
 
+        let staged_images = (format == Format::Pvec && !args.image.is_empty())
+            .then(|| stage_images(images_pick.as_ref().map(|(_, d)| d.as_path()), &args.image));
         let created_dir = format != Format::Pdf && !args.out.exists();
         if format != Format::Pdf
             && let Err(e) = std::fs::create_dir_all(&args.out)
@@ -670,8 +672,6 @@ mod imp {
         };
         let mut pvec_dirs = [&xrefs_pick, &underlays_pick, &fonts_pick, &images_pick]
             .map(|p| p.as_ref().map(|(_, d)| d.clone()));
-        let staged_images = (format == Format::Pvec && !args.image.is_empty())
-            .then(|| stage_images(images_pick.as_ref().map(|(_, d)| d.as_path()), &args.image));
         if let Some(dir) = &staged_images {
             pvec_dirs[3] = Some(dir.clone());
         }
