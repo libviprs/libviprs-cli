@@ -288,7 +288,7 @@ fn a_pmtiles_plot_and_the_pdf_only_flags_are_refused_with_exit_2() {
             s(&dwg),
             s(&out_dir),
             "--format",
-            "pvec",
+            "pmtiles",
             "--image",
             "a.png=/x/a.png",
         ],
@@ -296,7 +296,7 @@ fn a_pmtiles_plot_and_the_pdf_only_flags_are_refused_with_exit_2() {
     );
     assert_eq!(code(&out), 2, "{}", stderr(&out));
     assert!(
-        stderr(&out).contains("--image only applies to --format pdf"),
+        stderr(&out).contains("--image only applies to --format pdf or pvec"),
         "{}",
         stderr(&out)
     );

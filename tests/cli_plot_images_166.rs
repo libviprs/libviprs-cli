@@ -614,29 +614,174 @@ fn the_flags_belong_to_a_pdf_plot_and_say_so() {
     let (dir, _, _) = setup("usage-format");
     let out_dir = dir.join("sheets");
     let dwg = dir.join("plan.dwg");
-    for flag in [
-        vec!["--all-layers"],
-        vec!["--ole-previews"],
-        vec!["--image", "logo.png=/art/logo.png"],
+    for (format, flag, says) in [
+        ("pvec", vec!["--all-layers"], "--format pdf"),
+        ("pmtiles", vec!["--all-layers"], "--format pdf"),
+        ("pmtiles", vec!["--ole-previews"], "--format pdf or pvec"),
+        (
+            "pmtiles",
+            vec!["--image", "logo.png=/art/logo.png"],
+            "--format pdf or pvec",
+        ),
     ] {
         let mut args = vec![
             "plot",
             s(&dwg),
             s(&out_dir),
             "--format",
-            "pvec",
+            format,
             "--unit",
             "mm",
         ];
         args.extend(&flag);
         let out = go(&args, &[]);
-        assert_eq!(code(&out), 2, "{}", stderr(&out));
+        assert_eq!(code(&out), 2, "{format} {}: {}", flag[0], stderr(&out));
         assert!(
-            stderr(&out).contains(flag[0]) && stderr(&out).contains("--format pdf"),
-            "{}",
+            stderr(&out).contains(flag[0]) && stderr(&out).contains(says),
+            "{format} {}: {}",
+            flag[0],
             stderr(&out)
         );
     }
+}
+
+fn plot_pvec(dir: &Path, extra: &[&str]) -> (Output, Vec<PathBuf>) {
+    let dwg = dir.join("plan.dwg");
+    let out_dir = dir.join("sheets");
+    let mut args = vec![
+        "plot",
+        s(&dwg),
+        s(&out_dir),
+        "--format",
+        "pvec",
+        "--unit",
+        "mm",
+        "--layout",
+        SHEET,
+        "--ctb",
+        "none",
+    ];
+    args.extend(extra);
+    let out = go(&args, &[]);
+    let mut files: Vec<PathBuf> = fs::read_dir(&out_dir)
+        .map(|d| {
+            d.map(|e| e.unwrap().path())
+                .filter(|p| p.extension().is_some_and(|x| x == "pvec"))
+                .collect()
+        })
+        .unwrap_or_default();
+    files.sort();
+    (out, files)
+}
+
+fn pvec_raster_widths(pvec: &Path) -> Vec<u64> {
+    let out = go(&["pvec", "rasters", s(pvec), "--json"], &[]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    json["rasters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["width"].as_u64().unwrap())
+        .collect()
+}
+
+#[test]
+fn a_pvec_plot_takes_ole_previews_and_draws_the_table() {
+    let entities = |out: &Output| -> u64 {
+        stderr(out)
+            .lines()
+            .filter(|l| l.contains("written") && l.contains("entities)"))
+            .map(|l| {
+                l.rsplit('(')
+                    .next()
+                    .unwrap()
+                    .split(' ')
+                    .next()
+                    .unwrap()
+                    .parse::<u64>()
+                    .unwrap()
+            })
+            .sum()
+    };
+    let (dir, _, _) = setup("pvec-ole-off");
+    let (off, files) = plot_pvec(&dir, &[]);
+    assert_eq!(code(&off), 0, "{}", stderr(&off));
+    assert_eq!(files.len(), 1, "{}", stderr(&off));
+    let (dir, _, _) = setup("pvec-ole-on");
+    let (on, files) = plot_pvec(&dir, &["--ole-previews"]);
+    assert_eq!(code(&on), 0, "{}", stderr(&on));
+    assert_eq!(files.len(), 1, "{}", stderr(&on));
+    assert!(
+        entities(&on) > entities(&off),
+        "the table adds entities: {} then {}",
+        entities(&off),
+        entities(&on)
+    );
+    assert!(!stderr(&on).contains("ole-previews-off"), "{}", stderr(&on));
+    assert!(
+        stderr(&off).contains("ole-previews-off"),
+        "{}",
+        stderr(&off)
+    );
+}
+
+#[test]
+fn a_pvec_plot_takes_image_name_equals_file_and_places_the_raster() {
+    let (dir, _, _) = setup("pvec-image");
+    let (bare, files) = plot_pvec(&dir, &[]);
+    assert_eq!(code(&bare), 0, "{}", stderr(&bare));
+    assert!(
+        pvec_raster_widths(&files[0]).is_empty(),
+        "no logo without the flag"
+    );
+    let other = dir.join("elsewhere.bin.png");
+    fs::write(&other, logo_png()).unwrap();
+    let named = format!("logo.png={}", s(&other));
+    let (out, files) = plot_pvec(&dir, &["--image", &named]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(files.len(), 1, "{}", stderr(&out));
+    assert_eq!(pvec_raster_widths(&files[0]).len(), 1, "{}", stderr(&out));
+    assert!(
+        !stderr(&out).contains("image-not-placed"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn a_pvec_plot_image_wins_over_the_file_of_that_name_in_images() {
+    let (dir, art, _) = setup("pvec-image-wins");
+    fs::write(art.join("logo.png"), png_declaring(1, 1)).unwrap();
+    let (out, files) = plot_pvec(&dir, &["--images", s(&art)]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(pvec_raster_widths(&files[0]), vec![1]);
+    let (dir, art, _) = setup("pvec-image-wins-both");
+    fs::write(art.join("logo.png"), png_declaring(1, 1)).unwrap();
+    let other = dir.join("elsewhere.bin.png");
+    fs::write(&other, logo_png()).unwrap();
+    let named = format!("logo.png={}", s(&other));
+    let (out, files) = plot_pvec(&dir, &["--images", s(&art), "--image", &named]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(pvec_raster_widths(&files[0]), vec![4]);
+    assert!(art.join("logo.png").exists());
+}
+
+#[test]
+fn a_refused_image_on_a_pvec_plot_leaves_no_output_directory() {
+    let (dir, _, _) = setup("pvec-image-refused");
+    let junk = dir.join("junk.png");
+    fs::write(&junk, b"not an image").unwrap();
+    let named = format!("logo.png={}", s(&junk));
+    let (out, files) = plot_pvec(&dir, &["--image", &named]);
+    assert_eq!(code(&out), 1, "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("plot-file-unrecognised"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(files.is_empty());
+    assert!(!dir.join("sheets").exists(), "the plot created its output");
 }
 
 #[test]
