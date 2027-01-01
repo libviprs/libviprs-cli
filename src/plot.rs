@@ -113,7 +113,7 @@ pub(crate) struct PlotArgs {
     images: Option<PathBuf>,
 
     /// One image file for the name the drawing uses, as `logo.png=/art/logo.png` (repeatable), read through the
-    /// same loader as `--images` and winning over a file of that name there. A PDF plot only.
+    /// same loader as `--images` and winning over a file of that name there. A PDF or PVEC plot only (exit 2 for pmtiles).
     #[arg(long, value_name = "NAME=FILE", value_parser = parse_image)]
     image: Vec<(String, PathBuf)>,
 
@@ -141,7 +141,7 @@ pub(crate) struct PlotArgs {
     underlays: Option<PathBuf>,
 
     /// Draw each OLE2FRAME (an embedded spreadsheet table, say) from the preview picture the drawing caches
-    /// for it. A PDF plot only.
+    /// for it. A PDF or PVEC plot only (exit 2 for pmtiles).
     #[arg(long)]
     ole_previews: bool,
 
@@ -297,13 +297,24 @@ pub(crate) fn run(args: PlotArgs) {
         for (flag, given) in [
             ("--all-layers", args.all_layers),
             ("--references", args.references),
-            ("--ole-previews", args.ole_previews),
-            ("--image", !args.image.is_empty()),
         ] {
             if given {
                 usage_error(
                     &format!("{flag} only applies to --format pdf"),
                     "drop it, or plot a PDF",
+                );
+            }
+        }
+    }
+    if format == Format::Pmtiles {
+        for (flag, given) in [
+            ("--ole-previews", args.ole_previews),
+            ("--image", !args.image.is_empty()),
+        ] {
+            if given {
+                usage_error(
+                    &format!("{flag} only applies to --format pdf or pvec"),
+                    "drop it, or plot a PDF or a PVEC",
                 );
             }
         }
@@ -657,8 +668,14 @@ mod imp {
             (_, true) => Some(false),
             _ => None,
         };
-        let pvec_dirs = [&xrefs_pick, &underlays_pick, &fonts_pick, &images_pick]
+        let mut pvec_dirs = [&xrefs_pick, &underlays_pick, &fonts_pick, &images_pick]
             .map(|p| p.as_ref().map(|(_, d)| d.clone()));
+        let staged_images = (format == Format::Pvec && !args.image.is_empty())
+            .then(|| stage_images(images_pick.as_ref().map(|(_, d)| d.as_path()), &args.image));
+        if let Some(dir) = &staged_images {
+            pvec_dirs[3] = Some(dir.clone());
+        }
+        let ole_previews = args.ole_previews;
         let cancel: CancelToken = install_sigint();
         let observer: Option<Arc<dyn EngineObserver>> =
             args.progress.then(|| Arc::new(Progress) as _);
@@ -806,6 +823,7 @@ mod imp {
                     .plot_settings(settings)
                     .components(StreamSelection::ALL)
                     .annotations(true)
+                    .ole_previews(ole_previews)
                     .cancel(cancel);
                 c = with_dirs(c, &pvec_dirs);
                 if let Some(on) = hyperlinks {
@@ -826,7 +844,11 @@ mod imp {
                 if let Some(label) = &args.source_revision {
                     c = c.source_revision(label);
                 }
-                match c.convert() {
+                let converted = c.convert();
+                if let Some(dir) = &staged_images {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                match converted {
                     Ok(out) => {
                         let name = dest
                             .file_name()
@@ -850,6 +872,7 @@ mod imp {
                             .plot_settings(settings.clone())
                             .components(StreamSelection::ALL)
                             .annotations(true)
+                            .ole_previews(ole_previews)
                             .cancel(cancel.clone());
                         if layer_state {
                             c = c.view_profile(profile.clone());
@@ -878,7 +901,11 @@ mod imp {
                 if let Some(label) = &args.source_revision {
                     set = set.source_revision(label);
                 }
-                let out = match set.convert() {
+                let converted = set.convert();
+                if let Some(dir) = &staged_images {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                let out = match converted {
                     Ok(out) => out,
                     Err(LayoutSetError::Cancelled) => std::process::exit(EXIT_INTERRUPTED),
                     Err(e) => fail(&format!("{} ({})", with_causes(&e), e.code())),
